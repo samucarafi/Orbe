@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ORBE — Finanças pessoais
 
-## Getting Started
+Projeto Next.js em evolução. Esta versão inicia a Etapa 2: base de backend, MongoDB, Mongoose, validações e modelos iniciais.
 
-First, run the development server:
+## Tecnologias
+- Next.js + React + TypeScript
+- MongoDB Atlas + Mongoose
+- Zod para validação de entrada
 
+## 1. Instalação
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 2. Configurar MongoDB Atlas
+1. Crie um cluster no MongoDB Atlas.
+2. Em Database Access, crie um usuário de banco de dados.
+3. Em Network Access, autorize seu IP de desenvolvimento (evite liberar acesso irrestrito em produção).
+4. Copie a connection string do cluster.
+5. Crie `.env.local` na raiz e preencha `MONGODB_URI` com a connection string.
+Use `.env.example` como referência. Não compartilhe nem envie seu `.env.local` para o Git.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 3. Executar
+```bash
+npm run dev
+```
+Acesse http://localhost:3000.
 
-## Learn More
 
-To learn more about Next.js, take a look at the following resources:
+## 4. Verificar conexão com banco
+Abra `http://localhost:3000/api/health`. Quando a conexão estiver funcionando, a API retorna `status: ok` e `database: connected`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Estrutura adicionada nesta etapa
+- `lib/mongodb.ts`: conexão MongoDB reutilizada durante hot reload.
+- `models/User.ts`: usuário e plano (free/plus).
+- `models/Account.ts`: contas financeiras.
+- `models/Category.ts`: categorias de receita e despesa.
+- `validations/account.ts`: validação Zod para contas.
+- `validations/category.ts`: validação Zod para categorias.
+- `app/api/health/route.ts`: verificação de saúde e conexão do banco.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Os models ainda não possuem endpoints CRUD. Isso será feito depois de implementar autenticação, para garantir que os dados sejam sempre vinculados ao usuário autenticado.
 
-## Deploy on Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Valores monetários
+Valores persistidos devem usar inteiros em centavos. Exemplo: R$ 259,90 = `25990`. Evite `float` para dinheiro.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Próximas etapas
+1. Autenticação e sessão.
+2. Proteção de rotas e isolamento de dados por usuário.
+3. CRUD de contas e categorias.
+4. CRUD de transações e regras de saldo.

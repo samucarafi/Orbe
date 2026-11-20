@@ -52,3 +52,33 @@ Valores persistidos devem usar inteiros em centavos. Exemplo: R$ 259,90 = `25990
 2. Proteção de rotas e isolamento de dados por usuário.
 3. CRUD de contas e categorias.
 4. CRUD de transações e regras de saldo.
+
+## Etapa 3 — Autenticação
+
+### Dependências adicionadas
+
+- `next-auth` (Auth.js Credentials + JWT session)
+- `bcryptjs` (hash de senha)
+
+### Configuração
+
+Copie `.env.example` para `.env.local` e preencha:
+
+```env
+MONGODB_URI=...
+AUTH_SECRET=...
+```
+
+Gere o secret com `openssl rand -base64 32`.
+
+### Rotas
+
+- `/register`: cadastro
+- `/login`: login
+- `/`: dashboard protegido
+- `/api/auth/register`: criação de usuário
+- `/api/auth/[...nextauth]`: endpoints Auth.js
+
+O cadastro valida os dados com Zod e salva a senha usando bcrypt. As sessões usam JWT. As rotas de interface são protegidas pelo middleware e a página inicial também verifica a sessão no servidor.
+
+**Antes de produção:** adicionar rate limiting no login e cadastro, verificação de e-mail, fluxo de recuperação de senha, política de privacidade e testes de segurança.

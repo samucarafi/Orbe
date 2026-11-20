@@ -73,7 +73,7 @@ export function Sidebar({
               key={label}
               href={href}
               onClick={onClose}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium ${path === href ? "bg-[var(--green-soft)] text-[var(--green)]" : "text-[var(--muted)] hover:bg-[var(--soft)]"}`}
+              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium ${(path === href || (href !== "/" && path.startsWith(href))) ? "bg-[var(--green-soft)] text-[var(--green)]" : "text-[var(--muted)] hover:bg-[var(--soft)]"}`}
             >
               <Icon size={18} />
               {label}

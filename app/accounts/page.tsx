@@ -1,8 +1,10 @@
 import { Suspense } from "react";
+import mongoose from "mongoose";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { connectMongo } from "@/lib/mongodb";
 import Account from "@/models/Account";
+import Transaction from "@/models/Transaction";
 import { AppShell } from "@/components/layout/app-shell";
 import { AccountForm } from "@/features/accounts/components/account-form";
 import { AccountCard } from "@/features/accounts/components/account-card";
@@ -17,17 +19,24 @@ async function AccountsContent() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
   await connectMongo();
-  const accounts = await Account.find({ userId: session.user.id, isArchived: false }).sort({ createdAt: -1 }).lean();
+  const [accounts, movements] = await Promise.all([
+    Account.find({ userId: session.user.id, isArchived: false }).sort({ createdAt: -1 }).lean(),
+    Transaction.aggregate([
+      { $match: { userId: new mongoose.Types.ObjectId(session.user.id) } },
+      { $group: { _id: "$accountId", netCents: { $sum: { $cond: [{ $eq: ["$type", "income"] }, "$amountCents", { $multiply: ["$amountCents", -1] }] } } } },
+    ]),
+  ]);
+  const movementByAccount = new Map(movements.map((movement) => [String(movement._id), movement.netCents]));
   const accountValues = accounts.map((account) => ({
     id: String(account._id), name: account.name, institution: account.institution ?? "", type: account.type as AccountType,
-    initialBalanceCents: account.initialBalanceCents, color: account.color, icon: account.icon ?? "",
+    initialBalanceCents: account.initialBalanceCents, currentBalanceCents: account.initialBalanceCents + (movementByAccount.get(String(account._id)) ?? 0), color: account.color, icon: account.icon ?? "",
   }));
-  const totalCents = accountValues.reduce((sum, account) => sum + account.initialBalanceCents, 0);
+  const totalCents = accountValues.reduce((sum, account) => sum + account.currentBalanceCents, 0);
   return (
     <AppShell>
       <div className="space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold">Contas</h1><p className="mt-1 text-sm text-[var(--muted)]">Organize bancos, carteiras e contas de investimento.</p></div><AccountForm /></div>
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5"><p className="text-sm text-[var(--muted)]">Saldo inicial total</p><p className="mt-1 text-2xl font-semibold">{formatMoney(totalCents)}</p><p className="mt-2 text-xs text-[var(--muted)]">Soma dos saldos iniciais cadastrados</p></div>
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5"><p className="text-sm text-[var(--muted)]">Saldo total</p><p className="mt-1 text-2xl font-semibold">{formatMoney(totalCents)}</p><p className="mt-2 text-xs text-[var(--muted)]">Saldos atuais, considerando os lançamentos</p></div>
         {accountValues.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{accountValues.map(account => <AccountCard key={account.id} account={account}/>)}</div> : <div className="rounded-2xl border border-dashed border-[var(--border)] p-10 text-center"><h2 className="font-medium">Nenhuma conta cadastrada</h2><p className="mt-2 text-sm text-[var(--muted)]">Cadastre sua primeira conta para começar a organizar seu dinheiro.</p></div>}
       </div>
     </AppShell>

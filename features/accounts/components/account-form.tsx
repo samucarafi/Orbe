@@ -10,6 +10,7 @@ export type AccountFormValues = {
   institution?: string;
   type: AccountType;
   initialBalanceCents: number;
+  currentBalanceCents?: number;
   color: string;
   icon?: string;
 };

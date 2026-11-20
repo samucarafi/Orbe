@@ -27,8 +27,9 @@ export function AccountCard({ account }: { account: AccountFormValues }) {
           <form action={archiveAccountAction}><input type="hidden" name="accountId" value={account.id}/><button title="Arquivar" className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--soft)]"><Archive size={16}/></button></form>
         </div>
       </div>
-      <p className="mt-5 text-xs text-[var(--muted)]">Saldo inicial</p>
-      <p className="mt-1 break-words text-xl font-semibold">{formatMoney(account.initialBalanceCents)}</p>
+      <p className="mt-5 text-xs text-[var(--muted)]">Saldo atual</p>
+      <p className="mt-1 break-words text-xl font-semibold">{formatMoney(account.currentBalanceCents ?? account.initialBalanceCents)}</p>
+      <p className="mt-1 text-xs text-[var(--muted)]">Inicial: {formatMoney(account.initialBalanceCents)}</p>
       <p className="mt-2 text-xs text-[var(--muted)]">{typeLabels[account.type]}</p>
     </article>
   );

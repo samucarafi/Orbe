@@ -22,7 +22,7 @@ async function AccountsContent() {
   const [accounts, movements] = await Promise.all([
     Account.find({ userId: session.user.id, isArchived: false }).sort({ createdAt: -1 }).lean(),
     Transaction.aggregate([
-      { $match: { userId: new mongoose.Types.ObjectId(session.user.id) } },
+      { $match: { userId: new mongoose.Types.ObjectId(session.user.id), $or: [{ status: "realized" }, { status: { $exists: false } }] } },
       { $group: { _id: "$accountId", netCents: { $sum: { $cond: [{ $eq: ["$type", "income"] }, "$amountCents", { $multiply: ["$amountCents", -1] }] } } } },
     ]),
   ]);

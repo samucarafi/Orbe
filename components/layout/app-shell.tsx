@@ -1,1 +1,25 @@
-"use client";import {useState} from "react";import {Sidebar} from "./sidebar";import {Topbar} from "./topbar";export function AppShell({children}:{children:React.ReactNode}){const[open,setOpen]=useState(false);return <><Sidebar mobileOpen={open} onClose={()=>setOpen(false)}/><div className="lg:pl-[258px]"><Topbar onMenuClick={()=>setOpen(true)}/><main className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-7 lg:px-9 lg:pb-10">{children}</main></div></>}
+import { auth } from "@/auth";
+import { connectMongo } from "@/lib/mongodb";
+import Account from "@/models/Account";
+import Category from "@/models/Category";
+import { Types } from "mongoose";
+import { AppShellClient } from "./app-shell-client";
+import type { AccountOption, TransactionOption } from "@/features/transactions/components/transaction-form";
+const DEFAULT_CATEGORIES = { income: ["Salário", "Rendimentos", "Freelance", "Vendas", "Outros"], expense: ["Moradia", "Alimentação", "Transporte", "Saúde", "Lazer", "Educação", "Compras", "Outros"] } as const;
+export async function AppShell({ children }: { children: React.ReactNode }) {
+  const session = await auth();
+  let accounts: AccountOption[] = [];
+  let categories: TransactionOption[] = [];
+  if (session?.user?.id) {
+    await connectMongo();
+    const userId = session.user.id;
+    const userObjectId = new Types.ObjectId(userId);
+    for (const type of ["income", "expense"] as const) for (const name of DEFAULT_CATEGORIES[type]) {
+      await Category.updateOne({ userId, type, name }, { $setOnInsert: { userId: userObjectId, type, name, color: "#64748b", isDefault: true } }, { upsert: true });
+    }
+    const [accountDocs, categoryDocs] = await Promise.all([Account.find({ userId, isArchived: false }).sort({ name: 1 }).lean(), Category.find({ userId }).sort({ type: 1, name: 1 }).lean()]);
+    accounts = accountDocs.map((account) => ({ id: String(account._id), name: account.name }));
+    categories = categoryDocs.map((category) => ({ id: String(category._id), name: category.name, type: category.type }));
+  }
+  return <AppShellClient accounts={accounts} categories={categories}>{children}</AppShellClient>;
+}

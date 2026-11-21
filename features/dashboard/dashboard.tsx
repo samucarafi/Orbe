@@ -1,2 +1,32 @@
-import {SummaryCards} from "./components/summary-cards";import {CashflowChart} from "./components/cashflow-chart";import {SpendingBreakdown} from "./components/spending-breakdown";import {UpcomingList} from "./components/upcoming-list";import {QuickActions} from "./components/quick-actions";
-export function Dashboard(){return <div className="space-y-6"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="mb-1 text-sm text-[var(--muted)]">Quinta-feira, 20 de novembro</p><h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Bom dia, Samuel <span className="text-[var(--green)]">✦</span></h1><p className="mt-1 text-sm text-[var(--muted)]">Veja como está sua vida financeira neste mês.</p></div><button className="w-fit rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm">◷ Novembro 2026　⌄</button></div><SummaryCards/><div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]"><CashflowChart/><SpendingBreakdown/></div><div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)]"><UpcomingList/><QuickActions/></div></div>}
+import { redirect } from "next/navigation";
+import { auth } from "@/auth";
+import { connectMongo } from "@/lib/mongodb";
+import Account from "@/models/Account";
+import Transaction from "@/models/Transaction";
+import RecurringRule from "@/models/RecurringRule";
+import { DashboardView, type DashboardAccount, type DashboardTransaction, type DashboardRecurringRule } from "./dashboard-view";
+
+export async function Dashboard() {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+  await connectMongo();
+  const userId = session.user.id;
+  const [accounts, transactions, rules] = await Promise.all([
+    Account.find({ userId, isArchived: false }).sort({ name: 1 }).lean(),
+    Transaction.find({ userId }).sort({ date: -1 }).limit(500).lean(),
+    RecurringRule.find({ userId, active: true }).lean(),
+  ]);
+  const accountData: DashboardAccount[] = accounts.map((account) => ({ id: String(account._id), name: account.name, initialBalanceCents: account.initialBalanceCents }));
+  const transactionData: DashboardTransaction[] = transactions.map((transaction) => ({
+    id: String(transaction._id), description: transaction.description, type: transaction.type, amountCents: transaction.amountCents,
+    date: dateOnly(new Date(transaction.date)), status: transaction.status === "pending" ? "pending" : "settled", accountId: String(transaction.accountId),
+    mode: transaction.mode ?? "single", groupId: transaction.groupId ?? undefined,
+  }));
+  const recurringData: DashboardRecurringRule[] = rules.map((rule) => ({
+    id: String(rule._id), description: rule.description, type: rule.type, amountCents: rule.amountCents, startDate: rule.startDate,
+    interval: rule.interval, accountId: String(rule.accountId), categoryId: String(rule.categoryId),
+    settledOccurrences: rule.settledOccurrences ?? [],
+  }));
+  return <DashboardView accounts={accountData} transactions={transactionData} recurringRules={recurringData}/>;
+}
+function dateOnly(date: Date) { return `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,"0")}-${String(date.getUTCDate()).padStart(2,"0")}`; }

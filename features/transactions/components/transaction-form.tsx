@@ -1,7 +1,8 @@
 "use client";
+
 import { useState, useTransition } from "react";
 import { createTransactionAction, updateTransactionAction } from "../actions";
-import type { TransactionType } from "@/models/Transaction";
+import type { TransactionStatus, TransactionType } from "@/models/Transaction";
 
 export type TransactionFormData = {
   id?: string;
@@ -11,50 +12,83 @@ export type TransactionFormData = {
   accountId: string;
   categoryId: string;
   date: string;
+  status: TransactionStatus;
   notes?: string;
 };
 export type TransactionOption = { id: string; name: string; type: TransactionType };
 export type AccountOption = { id: string; name: string };
 const fieldClass = "box-border w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-sm";
-function today() { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; }
-export function TransactionForm({ accounts, categories, transaction, onSaved, onCancel }: { accounts: AccountOption[]; categories: TransactionOption[]; transaction?: TransactionFormData; onSaved?: () => void; onCancel?: () => void }) {
-  const [type, setType] = useState<TransactionType>(transaction?.type ?? "expense");
+function today() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+export function TransactionForm({ accounts, categories, transaction, onSaved, onCancel, initialType = "expense", initialMode = "single" }: {
+  accounts: AccountOption[];
+  categories: TransactionOption[];
+  transaction?: TransactionFormData;
+  onSaved?: () => void;
+  onCancel?: () => void;
+  initialType?: TransactionType;
+  initialMode?: "single" | "installment" | "recurring";
+}) {
+  const [type, setType] = useState<TransactionType>(transaction?.type ?? initialType);
+  const [mode, setMode] = useState<"single" | "installment" | "recurring">(initialMode);
+  const [status, setStatus] = useState<TransactionStatus>(transaction?.status ?? "settled");
   const [feedback, setFeedback] = useState("");
   const [isPending, startTransition] = useTransition();
   const options = categories.filter((category) => category.type === type);
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFeedback("");
-    const formData = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const formData = new FormData(formElement);
     startTransition(async () => {
       try {
         if (transaction?.id) {
           formData.set("transactionId", transaction.id);
           await updateTransactionAction(formData);
+          setFeedback("Lançamento atualizado.");
+          onSaved?.();
         } else {
           await createTransactionAction(formData);
+          formElement.reset();
+          setType("expense");
+          setMode("single");
+          setStatus("settled");
+          setFeedback("Lançamento cadastrado com sucesso.");
+          onSaved?.();
         }
-        setFeedback(transaction ? "Lançamento atualizado." : "Lançamento cadastrado com sucesso.");
-        onSaved?.();
       } catch (error) {
         setFeedback(error instanceof Error ? error.message : "Não foi possível salvar o lançamento.");
       }
     });
   }
+
   return <form onSubmit={handleSubmit} className="grid min-w-0 gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
     {transaction?.id && <input type="hidden" name="transactionId" value={transaction.id} />}
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{transaction ? "Editar lançamento" : "Novo lançamento"}</h2>{onCancel && <button type="button" onClick={onCancel} disabled={isPending} className="text-sm text-[var(--muted)]">Cancelar</button>}</div>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-semibold">{transaction ? "Editar lançamento" : "Novo lançamento"}</h2>
+      {onCancel && <button type="button" onClick={onCancel} disabled={isPending} className="text-sm text-[var(--muted)]">Cancelar</button>}
+    </div>
     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+      {!transaction && <label className="grid min-w-0 gap-1.5 text-sm sm:col-span-2">Tipo de lançamento
+        <select name="mode" value={mode} onChange={(event) => setMode(event.target.value as typeof mode)} className={fieldClass}>
+          <option value="single">Único</option>
+          <option value="installment">Parcelado</option>
+          <option value="recurring">Recorrente / fixo</option>
+        </select>
+      </label>}
       <label className="grid min-w-0 gap-1.5 text-sm">Tipo
         <select name="type" value={type} onChange={(event) => setType(event.target.value as TransactionType)} className={fieldClass}><option value="expense">Despesa</option><option value="income">Receita</option></select>
       </label>
-      <label className="grid min-w-0 gap-1.5 text-sm">Valor (R$)
+      <label className="grid min-w-0 gap-1.5 text-sm">{mode === "installment" && !transaction ? "Valor total (R$)" : "Valor (R$)"}
         <input name="amount" required inputMode="decimal" defaultValue={transaction ? (transaction.amountCents / 100).toFixed(2).replace(".", ",") : ""} placeholder="0,00" className={fieldClass}/>
       </label>
       <label className="grid min-w-0 gap-1.5 text-sm">Descrição
         <input name="description" required maxLength={120} defaultValue={transaction?.description} placeholder={type === "income" ? "Ex.: Salário" : "Ex.: Mercado"} className={fieldClass}/>
       </label>
-      <label className="grid min-w-0 gap-1.5 text-sm">Data
+      <label className="grid min-w-0 gap-1.5 text-sm">Data {mode === "installment" && !transaction ? "(1ª parcela)" : mode === "recurring" && !transaction ? "(início)" : ""}
         <input name="date" type="date" required defaultValue={transaction?.date ?? today()} className={fieldClass}/>
       </label>
       <label className="grid min-w-0 gap-1.5 text-sm">Conta
@@ -63,6 +97,20 @@ export function TransactionForm({ accounts, categories, transaction, onSaved, on
       <label className="grid min-w-0 gap-1.5 text-sm">Categoria
         <select name="categoryId" required key={type} defaultValue={transaction?.type === type ? transaction.categoryId : ""} className={fieldClass}><option value="" disabled>Selecione uma categoria</option>{options.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
       </label>
+      {mode !== "recurring" && <label className="grid min-w-0 gap-1.5 text-sm">Status
+        <select name="status" value={status} onChange={(event) => setStatus(event.target.value as TransactionStatus)} className={fieldClass}>
+          <option value="settled">{type === "income" ? "Recebido" : "Pago / efetivado"}</option>
+          <option value="pending">Pendente</option>
+        </select>
+      </label>}
+      {!transaction && mode === "installment" && <label className="grid min-w-0 gap-1.5 text-sm">Quantidade de parcelas
+        <input name="count" type="number" min={2} max={60} defaultValue={2} required className={fieldClass}/>
+      </label>}
+      {!transaction && mode === "recurring" && <label className="grid min-w-0 gap-1.5 text-sm">Frequência
+        <select name="interval" defaultValue="monthly" className={fieldClass}>
+          <option value="weekly">Semanal</option><option value="fortnightly">Quinzenal</option><option value="monthly">Mensal</option><option value="yearly">Anual</option>
+        </select>
+      </label>}
       <label className="grid min-w-0 gap-1.5 text-sm sm:col-span-2">Observações (opcional)
         <textarea name="notes" maxLength={500} defaultValue={transaction?.notes} rows={2} className={`${fieldClass} resize-y`}/>
       </label>

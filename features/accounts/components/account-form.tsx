@@ -28,11 +28,13 @@ const typeLabels: Record<AccountType, string> = {
 export function AccountForm({
   account,
   onCancel,
+  initialOpen = false,
 }: {
   account?: AccountFormValues;
   onCancel?: () => void;
+  initialOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(Boolean(account));
+  const [open, setOpen] = useState(Boolean(account) || initialOpen);
   const [feedback, setFeedback] = useState("");
   const [isPending, startTransition] = useTransition();
   const isEditing = Boolean(account?.id);

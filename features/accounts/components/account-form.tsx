@@ -118,10 +118,12 @@ export function AccountForm({
             {Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <label className="grid min-w-0 gap-1 text-sm">
+        {!isEditing && <label className="grid min-w-0 gap-1 text-sm">
           Saldo inicial (R$)
-          <input name="initialBalance" inputMode="decimal" defaultValue={account ? (account.initialBalanceCents / 100).toFixed(2).replace(".", ",") : "0,00"} placeholder="0,00" className={inputClass} />
-        </label>
+          <input name="initialBalance" inputMode="decimal" defaultValue="0,00" placeholder="0,00" className={inputClass} />
+          <span className="text-xs text-[var(--muted)]">Valor usado apenas para iniciar o controle desta conta.</span>
+        </label>}
+        {isEditing && <div className="grid min-w-0 gap-1 text-sm"><span>Saldo inicial</span><p className={`${inputClass} text-[var(--muted)]`}>{(account!.initialBalanceCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</p><span className="text-xs text-[var(--muted)]">O saldo inicial não pode ser alterado após a criação. Use Ajustar saldo real para conciliar.</span></div>}
         <label className="grid min-w-0 gap-1 text-sm">
           Cor
           <input name="color" type="color" defaultValue={account?.color ?? "#1e8b61"} className={`${inputClass} h-11 p-1`} />

@@ -1,0 +1,7 @@
+import { AppShell } from "@/components/layout/app-shell";
+import { ArrowLeft, Construction, Sparkles } from "lucide-react";
+import Link from "next/link";
+
+export function ComingSoon({ title, description, planned }: { title: string; description: string; planned: string[] }) {
+  return <AppShell><section className="mx-auto max-w-3xl rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow)] sm:p-10"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--green-soft)] text-[var(--green)]"><Construction size={26}/></div><p className="mt-6 text-xs font-semibold uppercase tracking-[.16em] text-[var(--green)]">ORBE · Em desenvolvimento</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">{title}</h1><p className="mt-3 max-w-xl text-sm leading-6 text-[var(--muted)]">{description}</p><div className="mt-7 rounded-2xl border border-[var(--border)] bg-[var(--soft)] p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} className="text-[var(--green)]"/>O que está planejado</div><ul className="mt-3 space-y-2 text-sm text-[var(--muted)]">{planned.map((item) => <li key={item} className="flex gap-2"><span className="text-[var(--green)]">•</span>{item}</li>)}</ul></div><Link href="/" className="mt-6 inline-flex items-center gap-2 rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-medium hover:bg-[var(--soft)]"><ArrowLeft size={16}/>Voltar à visão geral</Link></section></AppShell>;
+}

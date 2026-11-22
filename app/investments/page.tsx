@@ -1,0 +1,2 @@
+import { ComingSoon } from "@/features/placeholder/coming-soon";
+export default function InvestmentsPage() { return <ComingSoon title="Investimentos" description="Centralize seus investimentos e acompanhe evolução patrimonial, aportes e rendimentos." planned={["Cadastro de ativos e instituições", "Aportes e resgates", "Rendimento e evolução do patrimônio", "Visão consolidada de investimentos"]}/>; }

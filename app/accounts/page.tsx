@@ -1,10 +1,11 @@
 import { Suspense } from "react";
-import mongoose from "mongoose";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { connectMongo } from "@/lib/mongodb";
 import Account from "@/models/Account";
 import Transaction from "@/models/Transaction";
+import BalanceAdjustment from "@/models/BalanceAdjustment";
+import { calculateAccountBalance } from "@/lib/finance";
 import { AppShell } from "@/components/layout/app-shell";
 import { AccountForm } from "@/features/accounts/components/account-form";
 import { AccountCard } from "@/features/accounts/components/account-card";
@@ -19,18 +20,24 @@ async function AccountsContent() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
   await connectMongo();
-  const [accounts, movements] = await Promise.all([
+  const now = new Date();
+  const [accounts, transactions, adjustments] = await Promise.all([
     Account.find({ userId: session.user.id, isArchived: false }).sort({ createdAt: -1 }).lean(),
-    Transaction.aggregate([
-      { $match: { userId: new mongoose.Types.ObjectId(session.user.id), $or: [{ status: "realized" }, { status: { $exists: false } }] } },
-      { $group: { _id: "$accountId", netCents: { $sum: { $cond: [{ $eq: ["$type", "income"] }, "$amountCents", { $multiply: ["$amountCents", -1] }] } } } },
-    ]),
+    Transaction.find({ userId: session.user.id, date: { $lte: now } }).lean(),
+    BalanceAdjustment.find({ userId: session.user.id, effectiveAt: { $lte: now } }).lean(),
   ]);
-  const movementByAccount = new Map(movements.map((movement) => [String(movement._id), movement.netCents]));
-  const accountValues = accounts.map((account) => ({
-    id: String(account._id), name: account.name, institution: account.institution ?? "", type: account.type as AccountType,
-    initialBalanceCents: account.initialBalanceCents, currentBalanceCents: account.initialBalanceCents + (movementByAccount.get(String(account._id)) ?? 0), color: account.color, icon: account.icon ?? "",
-  }));
+  const accountValues = accounts.map((account) => {
+    const accountTransactions = transactions.filter((transaction) => String(transaction.accountId) === String(account._id));
+    const accountAdjustments = adjustments.filter((adjustment) => String(adjustment.accountId) === String(account._id));
+    const adjustmentCents = accountAdjustments.reduce((sum, adjustment) => sum + adjustment.deltaCents, 0);
+    return {
+      id: String(account._id), name: account.name, institution: account.institution ?? "", type: account.type as AccountType,
+      initialBalanceCents: account.initialBalanceCents,
+      currentBalanceCents: calculateAccountBalance(account.initialBalanceCents, accountTransactions, adjustmentCents),
+      color: account.color, icon: account.icon ?? "",
+      adjustments: accountAdjustments.map((adjustment) => ({ id: String(adjustment._id), deltaCents: adjustment.deltaCents, effectiveAt: new Date(adjustment.effectiveAt).toISOString(), note: adjustment.note ?? "" })),
+    };
+  });
   const totalCents = accountValues.reduce((sum, account) => sum + account.currentBalanceCents, 0);
   return (
     <AppShell>

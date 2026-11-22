@@ -103,8 +103,11 @@ export async function createTransactionAction(formData: FormData) {
   const count = Math.max(1, Math.min(60, Number.isInteger(countRaw) ? countRaw : 1));
   const interval = String(formData.get("interval") ?? "monthly");
   const groupId = mode === "single" ? undefined : randomUUID();
+  const isFuture = dateOnly(parsed.data.date) > dateOnly(new Date());
+  const effectiveStatus = isFuture ? "pending" : parsed.data.status;
   const base = {
     ...parsed.data,
+    status: effectiveStatus,
     date: parsed.data.date,
     userId,
     mode: mode === "installment" || mode === "recurring" ? mode : "single",
@@ -118,7 +121,7 @@ export async function createTransactionAction(formData: FormData) {
       description: `${parsed.data.description} (${index + 1}/${count})`,
       amountCents,
       date: dateFromDateOnly(addMonths(dateOnly(parsed.data.date), index)),
-      status: index === 0 ? parsed.data.status : "pending",
+      status: index === 0 ? effectiveStatus : "pending",
       installmentNumber: index + 1,
       installmentCount: count,
     })));
@@ -139,7 +142,7 @@ export async function createTransactionAction(formData: FormData) {
       settledOccurrences: [],
     });
   } else {
-    await Transaction.create({ ...base, status: parsed.data.status });
+    await Transaction.create({ ...base, status: effectiveStatus });
   }
   revalidateFinancialPages();
 }
@@ -150,9 +153,10 @@ export async function updateTransactionAction(formData: FormData) {
   if (!transactionId || !parsed.success) throw new Error(parsed.success ? "Lançamento inválido." : parsed.error.issues[0]?.message);
   await connectMongo();
   await validateRelations(userId, parsed.data.accountId, parsed.data.categoryId, parsed.data.type);
+  const effectiveStatus = dateOnly(parsed.data.date) > dateOnly(new Date()) ? "pending" : parsed.data.status;
   const result = await Transaction.updateOne(
     { _id: transactionId, userId },
-    { $set: { ...parsed.data, date: parsed.data.date } },
+    { $set: { ...parsed.data, status: effectiveStatus, date: parsed.data.date } },
   );
   if (!result.matchedCount) throw new Error("Lançamento não encontrado.");
   revalidateFinancialPages();

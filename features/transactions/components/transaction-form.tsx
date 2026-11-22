@@ -34,6 +34,8 @@ export function TransactionForm({ accounts, categories, transaction, onSaved, on
   const [type, setType] = useState<TransactionType>(transaction?.type ?? initialType);
   const [mode, setMode] = useState<"single" | "installment" | "recurring">(initialMode);
   const [status, setStatus] = useState<TransactionStatus>(transaction?.status ?? "settled");
+  const [date, setDate] = useState(transaction?.date ?? today());
+  const isFutureDate = date > today();
   const [feedback, setFeedback] = useState("");
   const [isPending, startTransition] = useTransition();
   const options = categories.filter((category) => category.type === type);
@@ -89,7 +91,7 @@ export function TransactionForm({ accounts, categories, transaction, onSaved, on
         <input name="description" required maxLength={120} defaultValue={transaction?.description} placeholder={type === "income" ? "Ex.: Salário" : "Ex.: Mercado"} className={fieldClass}/>
       </label>
       <label className="grid min-w-0 gap-1.5 text-sm">Data {mode === "installment" && !transaction ? "(1ª parcela)" : mode === "recurring" && !transaction ? "(início)" : ""}
-        <input name="date" type="date" required defaultValue={transaction?.date ?? today()} className={fieldClass}/>
+        <input name="date" type="date" required value={date} onChange={(event) => { const nextDate = event.target.value; setDate(nextDate); if (nextDate > today()) setStatus("pending"); }} className={fieldClass}/>
       </label>
       <label className="grid min-w-0 gap-1.5 text-sm">Conta
         <select name="accountId" required defaultValue={transaction?.accountId ?? accounts[0]?.id ?? ""} className={fieldClass}><option value="" disabled>Selecione uma conta</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select>
@@ -98,10 +100,11 @@ export function TransactionForm({ accounts, categories, transaction, onSaved, on
         <select name="categoryId" required key={type} defaultValue={transaction?.type === type ? transaction.categoryId : ""} className={fieldClass}><option value="" disabled>Selecione uma categoria</option>{options.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
       </label>
       {mode !== "recurring" && <label className="grid min-w-0 gap-1.5 text-sm">Status
-        <select name="status" value={status} onChange={(event) => setStatus(event.target.value as TransactionStatus)} className={fieldClass}>
-          <option value="settled">{type === "income" ? "Recebido" : "Pago / efetivado"}</option>
+        <select name="status" value={isFutureDate ? "pending" : status} onChange={(event) => setStatus(event.target.value as TransactionStatus)} className={fieldClass}>
+          <option value="settled" disabled={isFutureDate}>{type === "income" ? "Recebido" : "Pago / efetivado"}</option>
           <option value="pending">Pendente</option>
         </select>
+        {isFutureDate && <span className="text-xs text-[var(--muted)]">Movimentações futuras são automaticamente pendentes.</span>}
       </label>}
       {!transaction && mode === "installment" && <label className="grid min-w-0 gap-1.5 text-sm">Quantidade de parcelas
         <input name="count" type="number" min={2} max={60} defaultValue={2} required className={fieldClass}/>

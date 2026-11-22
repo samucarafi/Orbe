@@ -1,0 +1,2 @@
+import { ComingSoon } from "@/features/placeholder/coming-soon";
+export default function CardsPage() { return <ComingSoon title="Cartões" description="Acompanhe cartões de crédito, limites, faturas e compras parceladas sem perder a visão do seu fluxo financeiro." planned={["Cadastro de cartões e limites", "Faturas por ciclo e vencimento", "Compras e parcelas vinculadas ao cartão", "Acompanhamento do limite disponível"]}/>; }

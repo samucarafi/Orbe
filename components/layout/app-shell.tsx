@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { auth } from "@/auth";
 import { connectMongo } from "@/lib/mongodb";
 import Account from "@/models/Account";
@@ -5,8 +6,26 @@ import Category from "@/models/Category";
 import { Types } from "mongoose";
 import { AppShellClient } from "./app-shell-client";
 import type { AccountOption, TransactionOption } from "@/features/transactions/components/transaction-form";
+
 const DEFAULT_CATEGORIES = { income: ["Salário", "Rendimentos", "Freelance", "Vendas", "Outros"], expense: ["Moradia", "Alimentação", "Transporte", "Saúde", "Lazer", "Educação", "Compras", "Outros"] } as const;
-export async function AppShell({ children }: { children: React.ReactNode }) {
+
+
+function AppShellFallback({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen bg-[var(--bg)]">
+      <div className="mx-auto max-w-7xl p-6">
+        <div className="animate-pulse space-y-4">
+          <div className="h-10 w-40 rounded-xl bg-[var(--soft)]" />
+          <div className="h-28 rounded-2xl bg-[var(--soft)]" />
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+
+async function AppShellContent({ children }: { children: React.ReactNode }) {
   const session = await auth();
   let accounts: AccountOption[] = [];
   let categories: TransactionOption[] = [];
@@ -22,4 +41,13 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
     categories = categoryDocs.map((category) => ({ id: String(category._id), name: category.name, type: category.type }));
   }
   return <AppShellClient accounts={accounts} categories={categories}>{children}</AppShellClient>;
+}
+
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<AppShellFallback>{children}</AppShellFallback>}>
+      <AppShellContent>{children}</AppShellContent>
+    </Suspense>
+  );
 }

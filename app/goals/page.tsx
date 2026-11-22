@@ -1,0 +1,2 @@
+import { ComingSoon } from "@/features/placeholder/coming-soon";
+export default function GoalsPage() { return <ComingSoon title="Metas" description="Defina objetivos financeiros, acompanhe o progresso e organize aportes para alcançar cada meta." planned={["Criar metas com valor e prazo", "Vincular categorias e aportes", "Acompanhar progresso em barras visuais", "Planejar contribuições recorrentes"]}/>; }

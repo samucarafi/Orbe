@@ -82,6 +82,44 @@ export async function archiveAccountAction(formData: FormData) {
   revalidatePath("/");
 }
 
+
+function dateFromDateOnly(dateText: string): Date {
+  const [year, month, day] = dateText.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day, 12));
+}
+
+export async function updateBalanceAdjustmentAction(formData: FormData) {
+  const userId = await getUserId();
+  const adjustmentId = String(formData.get("adjustmentId") ?? "");
+  const accountId = String(formData.get("accountId") ?? "");
+  const dateText = String(formData.get("date") ?? "");
+  const amountCents = decimalToCents(formData.get("amount"));
+  const note = String(formData.get("note") ?? "").trim().slice(0, 250) || undefined;
+  const datePatternValid = /^\d{4}-\d{2}-\d{2}$/.test(dateText);
+  const effectiveDate = datePatternValid ? dateFromDateOnly(dateText) : null;
+  const dateIsValid = !!effectiveDate && effectiveDate.toISOString().slice(0, 10) === dateText;
+  if (!adjustmentId || !accountId || !dateIsValid || !Number.isFinite(amountCents) || amountCents === 0) throw new Error("Dados do ajuste inválidos.");
+  await connectMongo();
+  const account = await Account.findOne({ _id: accountId, userId, isArchived: false }).select("_id").lean();
+  if (!account) throw new Error("Conta inválida ou arquivada.");
+  const result = await BalanceAdjustment.updateOne({ _id: adjustmentId, userId }, { $set: { accountId, deltaCents: amountCents, effectiveAt: effectiveDate!, note } });
+  if (!result.matchedCount) throw new Error("Ajuste de saldo não encontrado.");
+  revalidatePath("/accounts");
+  revalidatePath("/");
+}
+
+
+export async function deleteBalanceAdjustmentAction(formData: FormData) {
+  const userId = await getUserId();
+  const adjustmentId = String(formData.get("adjustmentId") ?? "");
+  if (!adjustmentId) throw new Error("Ajuste inválido.");
+  await connectMongo();
+  const result = await BalanceAdjustment.deleteOne({ _id: adjustmentId, userId });
+  if (!result.deletedCount) throw new Error("Ajuste de saldo não encontrado.");
+  revalidatePath("/accounts");
+  revalidatePath("/");
+}
+
 export async function adjustAccountBalanceAction(formData: FormData) {
   const userId = await getUserId();
   const accountId = String(formData.get("accountId") ?? "");

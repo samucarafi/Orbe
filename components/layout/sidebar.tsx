@@ -4,7 +4,6 @@ import {
   X,
   Orbit,
   LayoutDashboard,
-  ArrowLeftRight,
   Wallet,
   CreditCard,
   ChartNoAxesCombined,
@@ -17,7 +16,6 @@ import {
 import { LogoutButton } from "../auth/logout-button";
 const nav = [
   ["Visão geral", "/", LayoutDashboard],
-  ["Lançamentos", "/transactions", ArrowLeftRight],
   ["Contas", "/accounts", Wallet],
   ["Cartões", "/cards", CreditCard],
   ["Investimentos", "/investments", ChartNoAxesCombined],

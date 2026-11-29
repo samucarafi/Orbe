@@ -1,2 +1,18 @@
-import { ComingSoon } from "@/features/placeholder/coming-soon";
-export default function SettingsPage() { return <ComingSoon title="Configurações" description="Personalize sua experiência na ORBE e gerencie preferências da sua conta." planned={["Preferências de perfil", "Personalização da experiência", "Configurações de notificações", "Privacidade e segurança"]}/>; }
+import { Suspense } from "react";
+import { SettingsPageContent } from "@/features/settings/settings-page";
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center text-sm text-[var(--muted)]">
+      Carregando configurações...
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <SettingsPageContent />
+    </Suspense>
+  );
+}

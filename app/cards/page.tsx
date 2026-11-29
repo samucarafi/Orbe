@@ -1,2 +1,18 @@
-import { ComingSoon } from "@/features/placeholder/coming-soon";
-export default function CardsPage() { return <ComingSoon title="Cartões" description="Acompanhe cartões de crédito, limites, faturas e compras parceladas sem perder a visão do seu fluxo financeiro." planned={["Cadastro de cartões e limites", "Faturas por ciclo e vencimento", "Compras e parcelas vinculadas ao cartão", "Acompanhamento do limite disponível"]}/>; }
+import { Suspense } from "react";
+import { CardsPageContent } from "@/features/cards/cards-page";
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center text-sm text-[var(--muted)]">
+      Carregando cartões...
+    </div>
+  );
+}
+
+export default function CardsPage() {
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <CardsPageContent />
+    </Suspense>
+  );
+}

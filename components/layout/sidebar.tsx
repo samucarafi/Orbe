@@ -94,14 +94,14 @@ export function Sidebar({
           </div>
           <a
             href="/settings"
-            className="flex gap-3 rounded-xl px-3 py-2.5 text-sm text-[var(--muted)]"
+            className={`flex gap-3 rounded-xl px-3 py-2.5 text-sm ${path.startsWith("/settings") ? "bg-[var(--green-soft)] text-[var(--green)]" : "text-[var(--muted)] hover:bg-[var(--soft)]"}`}
           >
             <Settings size={18} />
             Configurações
           </a>
           <a
             href="/help"
-            className="flex gap-3 rounded-xl px-3 py-2.5 text-sm text-[var(--muted)]"
+            className={`flex gap-3 rounded-xl px-3 py-2.5 text-sm ${path.startsWith("/help") ? "bg-[var(--green-soft)] text-[var(--green)]" : "text-[var(--muted)] hover:bg-[var(--soft)]"}`}
           >
             <CircleHelp size={18} />
             Ajuda e suporte

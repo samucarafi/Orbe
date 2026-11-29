@@ -1,2 +1,18 @@
-import { ComingSoon } from "@/features/placeholder/coming-soon";
-export default function GoalsPage() { return <ComingSoon title="Metas" description="Defina objetivos financeiros, acompanhe o progresso e organize aportes para alcançar cada meta." planned={["Criar metas com valor e prazo", "Vincular categorias e aportes", "Acompanhar progresso em barras visuais", "Planejar contribuições recorrentes"]}/>; }
+import { Suspense } from "react";
+import { GoalsPageContent } from "@/features/goals/goals-page";
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center text-sm text-[var(--muted)]">
+      Carregando metas...
+    </div>
+  );
+}
+
+export default function GoalsPage() {
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <GoalsPageContent />
+    </Suspense>
+  );
+}

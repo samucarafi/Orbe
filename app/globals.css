@@ -3,3 +3,15 @@
 :root{--bg:#f5f7f6;--surface:#fff;--soft:#f0f4f2;--text:#18231f;--muted:#78847e;--border:#e4eae6;--green:#1e8b61;--green-soft:#e1f3e9;--red:#d95c57;--shadow:0 8px 28px rgba(25,43,34,.04)}
 .dark{--bg:#111715;--surface:#1a211e;--soft:#222b27;--text:#edf4f0;--muted:#9aa8a1;--border:#2b3732;--green:#54c38d;--green-soft:#203b30;--red:#f17d75;--shadow:0 8px 28px rgba(0,0,0,.12)}
 *{box-sizing:border-box}html,body{min-height:100%}body{background:var(--bg);color:var(--text);font-family:var(--font-geist-sans),Arial,sans-serif}button,a{-webkit-tap-highlight-color:transparent}::selection{background:var(--green-soft)}
+
+
+/* Mobile / Capacitor readiness */
+html { min-height: 100%; scroll-padding-top: 5rem; }
+body { min-height: 100dvh; overscroll-behavior-y: contain; }
+button, a { touch-action: manipulation; }
+@media (max-width: 1023px) {
+  input, select, textarea { font-size: 16px; }
+}
+@supports (padding: env(safe-area-inset-bottom)) {
+  .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom); }
+}

@@ -3,25 +3,8 @@
 import { useState, useTransition } from "react";
 import { createTransactionAction, updateTransactionAction } from "../actions";
 import type { TransactionStatus, TransactionType } from "@/models/Transaction";
-
-export type TransactionFormData = {
-  id?: string;
-  description: string;
-  type: TransactionType;
-  amountCents: number;
-  accountId: string;
-  categoryId: string;
-  date: string;
-  status: TransactionStatus;
-  notes?: string;
-  mode?: "single" | "installment" | "recurring";
-};
-export type TransactionOption = {
-  id: string;
-  name: string;
-  type: TransactionType;
-};
-export type AccountOption = { id: string; name: string; isArchived?: boolean };
+import type { AccountOption, TransactionFormData, TransactionOption } from "@/types/finance";
+export type { AccountOption, TransactionFormData, TransactionOption } from "@/types/finance";
 const fieldClass =
   "box-border w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-sm";
 function today() {

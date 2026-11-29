@@ -69,7 +69,7 @@ export async function SettingsPageContent() {
             <div>
               <h2 className="font-semibold">Aparência</h2>
               <p className="text-xs text-[var(--muted)]">
-                Altere entre tema claro e escuro pelo botão no cabeçalho.
+                Altere entre tema claro e escuro pelo botão no cabeçalho (desktop) ou em Mais (celular).
               </p>
             </div>
           </div>

@@ -85,12 +85,12 @@ function splitAmount(totalCents: number, count: number): number[] {
   return Array.from({ length: count }, (_, index) => base + (index < remainder ? 1 : 0));
 }
 function revalidateFinancialPages() {
-  revalidatePath("/transactions");
+
   revalidatePath("/accounts");
   revalidatePath("/planning");
   revalidatePath("/cards");
   revalidatePath("/investments");
-  revalidatePath("/goals");
+
   revalidatePath("/reports");
   revalidatePath("/");
 }

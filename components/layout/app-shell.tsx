@@ -7,7 +7,7 @@ import Transaction from "@/models/Transaction";
 import PlanningPlan from "@/models/PlanningPlan";
 import { Types } from "mongoose";
 import { AppShellClient } from "./app-shell-client";
-import type { AccountOption, TransactionOption } from "@/features/transactions/components/transaction-form";
+import type { AccountOption, TransactionOption } from "@/types/finance";
 const DEFAULT_CATEGORIES = { income: ["Salário", "Rendimentos", "Freelance", "Vendas", "Outros"], expense: ["Moradia", "Alimentação", "Transporte", "Saúde", "Lazer", "Educação", "Compras", "Outros"] } as const;
 function AppShellFallback({ children }: { children: React.ReactNode }) { return <div className="min-h-screen bg-[var(--bg)]"><div className="mx-auto max-w-7xl p-6"><div className="animate-pulse space-y-4"><div className="h-10 w-40 rounded-xl bg-[var(--soft)]"/><div className="h-28 rounded-2xl bg-[var(--soft)]"/></div>{children}</div></div>; }
 async function AppShellContent({ children }: { children: React.ReactNode }) {

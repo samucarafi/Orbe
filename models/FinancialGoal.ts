@@ -1,3 +1,4 @@
+// Legacy model: kept to preserve existing goal documents; the active product flow is Planning.
 import mongoose, { Schema, type Model } from "mongoose";
 export interface FinancialGoalDocument extends mongoose.Document {
   userId: mongoose.Types.ObjectId; name: string; description?: string; targetCents: number;

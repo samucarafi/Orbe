@@ -50,11 +50,11 @@ function escapeRegex(value: string) {
 function revalidateFinancialPages() {
   revalidatePath("/");
   revalidatePath("/accounts");
-  revalidatePath("/transactions");
+
   revalidatePath("/planning");
   revalidatePath("/cards");
   revalidatePath("/investments");
-  revalidatePath("/goals");
+
   revalidatePath("/reports");
 }
 

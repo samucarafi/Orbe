@@ -11,7 +11,7 @@ import {
   FilterX,
 } from "lucide-react";
 import { calculateAccountBalance } from "@/lib/finance";
-import type { TransactionOption } from "@/features/transactions/components/transaction-form";
+import type { TransactionOption } from "@/types/finance";
 import { DashboardMovements } from "./components/dashboard-movements";
 
 export type DashboardAccount = {

@@ -11,10 +11,8 @@ import {
 } from "lucide-react";
 import {
   TransactionForm,
-  type TransactionFormData,
-  type TransactionOption,
-  type AccountOption,
 } from "@/features/transactions/components/transaction-form";
+import type { TransactionFormData, TransactionOption, AccountOption } from "@/types/finance";
 import {
   settleTransactionAction,
   settleRecurringOccurrenceAction,

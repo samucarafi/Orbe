@@ -108,3 +108,13 @@ Os valores são armazenados em centavos inteiros. O valor de mercado dos ativos 
 - `InvestmentOperation`: histórico de aplicações, resgates e transferências para contas.
 
 O Dashboard compara despesas efetivadas com os limites planejados (alertas visuais em 70%, 85% e 100%), exibe o caixa e o patrimônio investido, e o sino do cabeçalho recebe alertas de orçamento a partir de 85%. Relatórios também exibem planejamento atual e patrimônio da carteira.
+
+
+## Interface mobile e organização
+
+- Em telas menores que `lg`, a navegação principal usa barra inferior com Início, Contas, ação rápida, Cartões e Mais.
+- O menu lateral fica restrito ao desktop; o perfil é acessado pelo ícone no topo.
+- Busca e notificações permanecem disponíveis no menu Mais.
+- Layout preparado para áreas seguras de dispositivos e alturas dinâmicas, útil para futura integração com Capacitor.
+- A estrutura segue organização por domínio. Consulte `docs/architecture.md` antes de adicionar novos módulos ou mover arquivos.
+- Rotas antigas `/goals` e `/transactions` foram mantidas como redirecionamentos de compatibilidade; o modelo legado de metas permanece para preservar dados existentes.

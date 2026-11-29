@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { connectMongo } from "@/lib/mongodb";
 import Category from "@/models/Category";
 import PlanningPlan from "@/models/PlanningPlan";
+import { categorySchema } from "@/validations/category";
 import { revalidatePath } from "next/cache";
 
 function cents(value: unknown): number {
@@ -62,12 +63,13 @@ export async function savePlanningPlanAction(formData: FormData) {
 
 export async function createCategoryAction(formData: FormData) {
   const userId = await owner();
-  const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ");
-  const type = String(formData.get("type") ?? "expense") as "income" | "expense";
-  const color = String(formData.get("color") ?? "#64748b");
-  if (name.length < 2 || name.length > 50 || !["income", "expense"].includes(type) || !/^#[0-9a-fA-F]{6}$/.test(color)) {
-    throw new Error("Informe um nome, tipo e cor válidos para a categoria.");
-  }
+  const parsed = categorySchema.safeParse({
+    name: String(formData.get("name") ?? "").replace(/\s+/g, " "),
+    type: String(formData.get("type") ?? "expense"),
+    color: String(formData.get("color") ?? "#64748b"),
+  });
+  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Informe dados válidos para a categoria.");
+  const { name, type, color } = parsed.data;
   await connectMongo();
   const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const duplicate = await Category.findOne({ userId, type, name: { $regex: new RegExp(`^${escapedName}$`, "i") } }).select("_id").lean();
@@ -75,6 +77,6 @@ export async function createCategoryAction(formData: FormData) {
   await Category.create({ userId: new Types.ObjectId(userId), name, type, color, isDefault: false });
   revalidatePath("/");
   revalidatePath("/planning");
-  revalidatePath("/transactions");
+
   revalidatePath("/reports");
 }

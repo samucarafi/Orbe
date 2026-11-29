@@ -54,9 +54,14 @@ async function currentUserId() {
   if (!session?.user?.id) throw new Error("Sessão expirada. Entre novamente.");
   return session.user.id;
 }
-async function validateRelations(userId: string, accountId: string, categoryId: string, type: string) {
+async function validateRelations(userId: string, accountId: string, categoryId: string, type: string, allowArchivedAccountId?: string) {
+  const accountFilter = {
+    _id: accountId,
+    userId,
+    ...(allowArchivedAccountId === accountId ? {} : { isArchived: { $ne: true } }),
+  };
   const [account, category] = await Promise.all([
-    Account.findOne({ _id: accountId, userId, isArchived: false }).select("_id").lean(),
+    Account.findOne(accountFilter).select("_id").lean(),
     Category.findOne({ _id: categoryId, userId, type }).select("_id").lean(),
   ]);
   if (!account) throw new Error("Conta inválida ou arquivada.");
@@ -83,6 +88,10 @@ function revalidateFinancialPages() {
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath("/planning");
+  revalidatePath("/cards");
+  revalidatePath("/investments");
+  revalidatePath("/goals");
+  revalidatePath("/reports");
   revalidatePath("/");
 }
 export async function ensureDefaultCategoriesAction() {
@@ -152,10 +161,16 @@ export async function updateTransactionAction(formData: FormData) {
   const parsed = transactionSchema.safeParse(parseForm(formData));
   if (!transactionId || !parsed.success) throw new Error(parsed.success ? "Lançamento inválido." : parsed.error.issues[0]?.message);
   await connectMongo();
-  await validateRelations(userId, parsed.data.accountId, parsed.data.categoryId, parsed.data.type);
-  const effectiveStatus = dateOnly(parsed.data.date) > dateOnly(new Date()) ? "pending" : parsed.data.status;
   const selected = await Transaction.findOne({ _id: transactionId, userId }).lean();
   if (!selected) throw new Error("Lançamento não encontrado.");
+  await validateRelations(
+    userId,
+    parsed.data.accountId,
+    parsed.data.categoryId,
+    parsed.data.type,
+    String(selected.accountId),
+  );
+  const effectiveStatus = dateOnly(parsed.data.date) > dateOnly(new Date()) ? "pending" : parsed.data.status;
 
   if (selected.mode === "installment" && selected.groupId) {
     const scope = String(formData.get("installmentScope") ?? "single");
@@ -211,17 +226,65 @@ export async function updateTransactionAction(formData: FormData) {
 export async function deleteTransactionAction(formData: FormData) {
   const userId = await currentUserId();
   const transactionId = String(formData.get("transactionId") ?? "");
+  const scope = String(formData.get("scope") ?? "single");
   if (!transactionId) throw new Error("Lançamento inválido.");
+  if (!["single", "future", "all"].includes(scope)) throw new Error("Escopo de exclusão inválido.");
+
   await connectMongo();
   const transaction = await Transaction.findOne({ _id: transactionId, userId }).lean();
   if (!transaction) throw new Error("Lançamento não encontrado.");
-  if (transaction.mode === "recurring" && transaction.groupId && transaction.status !== "pending") {
-    await RecurringRule.updateOne(
-      { _id: transaction.groupId, userId },
-      { $pull: { settledOccurrences: dateOnly(new Date(transaction.date)) } },
-    );
+
+  if (transaction.mode === "installment" && transaction.groupId) {
+    const installmentNumber = transaction.installmentNumber ?? 1;
+    const groupFilter: Record<string, unknown> = {
+      userId,
+      groupId: transaction.groupId,
+      mode: "installment",
+    };
+    if (scope === "single") {
+      groupFilter._id = transaction._id;
+    } else if (scope === "future") {
+      groupFilter.installmentNumber = { $gte: installmentNumber };
+    }
+    const result = await Transaction.deleteMany(groupFilter);
+    if (!result.deletedCount) throw new Error("Nenhuma parcela foi encontrada para excluir.");
+  } else if (transaction.mode === "recurring" && transaction.recurrenceRuleId && transaction.recurrenceDateKey) {
+    const ruleId = String(transaction.recurrenceRuleId);
+    const occurrenceDate = transaction.recurrenceDateKey;
+    const transactionFilter: Record<string, unknown> = {
+      userId,
+      recurrenceRuleId: transaction.recurrenceRuleId,
+      mode: "recurring",
+    };
+    if (scope === "single") {
+      transactionFilter.recurrenceDateKey = occurrenceDate;
+      await Transaction.deleteMany(transactionFilter);
+      await RecurringRule.updateOne(
+        { _id: ruleId, userId },
+        {
+          $addToSet: { skippedOccurrences: occurrenceDate },
+          $pull: { settledOccurrences: occurrenceDate },
+        },
+      );
+    } else {
+      if (scope === "future") transactionFilter.recurrenceDateKey = { $gte: occurrenceDate };
+      await Transaction.deleteMany(transactionFilter);
+      if (scope === "future") {
+        await RecurringRule.updateOne(
+          { _id: ruleId, userId },
+          { $set: { active: false }, $pull: { settledOccurrences: { $gte: occurrenceDate } } },
+        );
+      } else {
+        await RecurringRule.updateOne(
+          { _id: ruleId, userId },
+          { $set: { active: false, settledOccurrences: [], skippedOccurrences: [] } },
+        );
+      }
+    }
+  } else {
+    await Transaction.deleteOne({ _id: transactionId, userId });
   }
-  await Transaction.deleteOne({ _id: transactionId, userId });
+
   revalidateFinancialPages();
 }
 
@@ -233,6 +296,12 @@ export async function settleTransactionAction(formData: FormData) {
   await connectMongo();
   const transaction = await Transaction.findOne({ _id: transactionId, userId, status: "pending" }).lean();
   if (!transaction) throw new Error("Lançamento pendente não encontrado.");
+  const account = await Account.findOne({
+    _id: transaction.accountId,
+    userId,
+    isArchived: { $ne: true },
+  }).select("_id").lean();
+  if (!account) throw new Error("A conta desta movimentação está arquivada. Restaure a conta antes de efetivar.");
   if (dateOnly(new Date(transaction.date)) > dateOnly(new Date())) throw new Error("Não é possível efetivar um lançamento futuro.");
   const result = await Transaction.updateOne({ _id: transactionId, userId, status: "pending" }, { $set: { status: "settled" } });
   if (!result.matchedCount) throw new Error("Lançamento já foi atualizado.");
@@ -243,6 +312,8 @@ export async function settleTransactionAction(formData: FormData) {
 export async function updateRecurringRuleAction(formData: FormData) {
   const userId = await currentUserId();
   const ruleId = String(formData.get("ruleId") ?? "");
+  const occurrenceDate = String(formData.get("occurrenceDate") ?? "");
+  const scope = String(formData.get("scope") ?? "single");
   const description = String(formData.get("description") ?? "").trim();
   const type = String(formData.get("type") ?? "expense");
   const amountCents = decimalToCents(formData.get("amount"));
@@ -252,12 +323,112 @@ export async function updateRecurringRuleAction(formData: FormData) {
   const interval = String(formData.get("interval") ?? "monthly");
   const notes = String(formData.get("notes") ?? "").trim().slice(0, 500) || undefined;
   const startDateValue = /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? dateFromDateOnly(startDate) : null;
-  const dateIsValid = startDateValue && dateOnly(startDateValue) === startDate;
-  if (!ruleId || !description || description.length > 120 || !Number.isFinite(amountCents) || amountCents < 1 || !dateIsValid || !["income", "expense"].includes(type) || !["weekly", "fortnightly", "monthly", "yearly"].includes(interval)) throw new Error("Dados da recorrência inválidos.");
+  const occurrenceDateValue = /^\d{4}-\d{2}-\d{2}$/.test(occurrenceDate) ? dateFromDateOnly(occurrenceDate) : null;
+  const startDateIsValid = !!startDateValue && dateOnly(startDateValue) === startDate;
+  const occurrenceDateIsValid = !!occurrenceDateValue && dateOnly(occurrenceDateValue) === occurrenceDate;
+
+  if (!ruleId || !description || description.length > 120 || !Number.isFinite(amountCents) || amountCents < 1 || !startDateIsValid || !occurrenceDateIsValid || !["income", "expense"].includes(type) || !["weekly", "fortnightly", "monthly", "yearly"].includes(interval)) {
+    throw new Error("Dados da recorrência inválidos.");
+  }
+  if (!["single", "future", "all"].includes(scope)) {
+    throw new Error("Selecione como deseja aplicar as alterações.");
+  }
+
   await connectMongo();
-  await validateRelations(userId, accountId, categoryId, type);
-  const result = await RecurringRule.updateOne({ _id: ruleId, userId, active: true }, { $set: { description, type, amountCents, accountId, categoryId, startDate, interval, notes } });
-  if (!result.matchedCount) throw new Error("Recorrência não encontrada ou encerrada.");
+  const rule = await RecurringRule.findOne({ _id: ruleId, userId, active: true }).lean();
+  if (!rule) throw new Error("Recorrência não encontrada ou encerrada.");
+  if (occurrenceDate < rule.startDate) throw new Error("A ocorrência selecionada é anterior ao início da recorrência.");
+
+  // A alteração isolada é materializada como uma ocorrência própria. Assim, a regra
+  // permanece intacta e a ocorrência deixa de ser gerada virtualmente.
+  if (scope === "single") {
+    await validateRelations(userId, accountId, categoryId, type, String(rule.accountId));
+    const existingOccurrence = await Transaction.findOne({
+      userId,
+      recurrenceRuleId: rule._id,
+      recurrenceDateKey: occurrenceDate,
+      mode: "recurring",
+    }).select("_id status").lean();
+    const status = existingOccurrence?.status ?? "pending";
+    await Transaction.findOneAndUpdate(
+      { userId, recurrenceRuleId: rule._id, recurrenceDateKey: occurrenceDate, mode: "recurring" },
+      {
+        $set: {
+          accountId,
+          categoryId,
+          type,
+          description,
+          amountCents,
+          date: dateFromDateOnly(occurrenceDate),
+          status,
+          notes,
+          recurrenceInterval: rule.interval,
+          groupId: String(rule._id),
+        },
+        $setOnInsert: { userId, mode: "recurring", recurrenceRuleId: rule._id, recurrenceDateKey: occurrenceDate },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+  } else if (scope === "all") {
+    await validateRelations(userId, accountId, categoryId, type);
+    const result = await RecurringRule.updateOne(
+      { _id: ruleId, userId, active: true },
+      { $set: { description, type, amountCents, accountId, categoryId, startDate, interval, notes } },
+    );
+    if (!result.matchedCount) throw new Error("Recorrência não encontrada ou encerrada.");
+    await Transaction.updateMany(
+      { userId, recurrenceRuleId: rule._id, mode: "recurring" },
+      { $set: { description, type, amountCents, accountId, categoryId, notes, recurrenceInterval: interval } },
+    );
+  } else {
+    // A partir desta ocorrência nasce uma nova regra. A regra anterior é encerrada,
+    // preservando suas ocorrências anteriores e seu histórico já efetivado.
+    await validateRelations(userId, accountId, categoryId, type);
+    const settledBefore = (rule.settledOccurrences ?? []).filter((date) => date < occurrenceDate);
+    const skippedBefore = (rule.skippedOccurrences ?? []).filter((date) => date < occurrenceDate);
+    const settledFromDate = (rule.settledOccurrences ?? []).filter((date) => date >= occurrenceDate);
+    const skippedFromDate = (rule.skippedOccurrences ?? []).filter((date) => date >= occurrenceDate);
+
+    const nextRule = await RecurringRule.create({
+      userId,
+      accountId,
+      categoryId,
+      type,
+      description,
+      amountCents,
+      startDate: occurrenceDate,
+      status: "pending",
+      notes,
+      interval,
+      active: true,
+      settledOccurrences: settledFromDate,
+      skippedOccurrences: skippedFromDate,
+    });
+
+    try {
+      await Transaction.updateMany(
+        { userId, recurrenceRuleId: rule._id, mode: "recurring", recurrenceDateKey: { $gte: occurrenceDate } },
+        { $set: { recurrenceRuleId: nextRule._id, groupId: String(nextRule._id), description, type, amountCents, accountId, categoryId, notes, recurrenceInterval: interval } },
+      );
+      const result = await RecurringRule.updateOne(
+        { _id: ruleId, userId, active: true },
+        { $set: { active: false, settledOccurrences: settledBefore, skippedOccurrences: skippedBefore } },
+      );
+      if (!result.matchedCount) throw new Error("A recorrência original não pôde ser atualizada.");
+    } catch (error) {
+      await Transaction.updateMany(
+        { userId, recurrenceRuleId: nextRule._id, mode: "recurring" },
+        { $set: { recurrenceRuleId: rule._id, groupId: String(rule._id) } },
+      );
+      await RecurringRule.updateOne(
+        { _id: rule._id, userId },
+        { $set: { active: true, settledOccurrences: rule.settledOccurrences ?? [], skippedOccurrences: rule.skippedOccurrences ?? [] } },
+      );
+      await RecurringRule.deleteOne({ _id: nextRule._id, userId });
+      throw error;
+    }
+  }
+
   revalidateFinancialPages();
 }
 
@@ -269,6 +440,12 @@ export async function settleRecurringOccurrenceAction(formData: FormData) {
   await connectMongo();
   const rule = await RecurringRule.findOne({ _id: ruleId, userId, active: true }).lean();
   if (!rule) throw new Error("Regra recorrente não encontrada ou encerrada.");
+  const account = await Account.findOne({
+    _id: rule.accountId,
+    userId,
+    isArchived: { $ne: true },
+  }).select("_id").lean();
+  if (!account) throw new Error("A conta desta recorrência está arquivada. Restaure ou altere a conta antes de efetivar.");
   if (occurrenceDate < rule.startDate) throw new Error("Data anterior ao início da recorrência.");
   const start = dateFromDateOnly(rule.startDate);
   const target = dateFromDateOnly(occurrenceDate);
@@ -309,7 +486,7 @@ export async function deleteRecurringOccurrenceAction(
   const userId = await currentUserId();
   const ruleId = String(formData.get("ruleId") ?? "");
   const occurrenceDate = String(formData.get("occurrenceDate") ?? "");
-  if (!ruleId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(occurrenceDate)) {
+  if (!ruleId || !/^\d{4}-\d{2}-\d{2}$/.test(occurrenceDate)) {
     throw new Error("Ocorrência recorrente inválida.");
   }
   if (!["single", "future", "all"].includes(scope)) {

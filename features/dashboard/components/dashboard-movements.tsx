@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CalendarDays,
+  Filter,
   Pencil,
   Trash2,
   X,
@@ -51,6 +52,11 @@ const decimalText = (cents: number) =>
   (cents / 100).toFixed(2).replace(".", ",");
 const field =
   "w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs";
+function accountLabel(accounts: AccountOption[], accountId: string) {
+  const account = accounts.find((item) => item.id === accountId);
+  if (!account) return "Conta arquivada";
+  return `${account.name}${account.isArchived ? " · Arquivada" : ""}`;
+}
 
 export function DashboardMovements({
   transactions,
@@ -58,6 +64,7 @@ export function DashboardMovements({
   adjustments,
   recurringRules,
   accounts,
+  filterAccounts = accounts,
   categories,
 }: {
   transactions: DashboardTransaction[];
@@ -65,6 +72,7 @@ export function DashboardMovements({
   adjustments: DashboardAdjustment[];
   recurringRules: DashboardRecurringRule[];
   accounts: AccountOption[];
+  filterAccounts?: AccountOption[];
   categories: TransactionOption[];
 }) {
   const [search, setSearch] = useState("");
@@ -73,6 +81,7 @@ export function DashboardMovements({
   const [modeFilter, setModeFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [accountFilter, setAccountFilter] = useState("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<string | null>(
     null,
   );
@@ -93,6 +102,26 @@ export function DashboardMovements({
   >("single");
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState("");
+  const effectiveAccountFilter =
+    accountFilter === "all" || filterAccounts.some((account) => account.id === accountFilter)
+      ? accountFilter
+      : "all";
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    typeFilter !== "all" ||
+    statusFilter !== "all" ||
+    modeFilter !== "all" ||
+    categoryFilter !== "all" ||
+    effectiveAccountFilter !== "all";
+
+  function clearFilters() {
+    setSearch("");
+    setTypeFilter("all");
+    setStatusFilter("all");
+    setModeFilter("all");
+    setCategoryFilter("all");
+    setAccountFilter("all");
+  }
 
   const rows = useMemo<Row[]>(() => {
     const all: Row[] = [
@@ -127,7 +156,7 @@ export function DashboardMovements({
           (statusFilter === "all" || rowStatus === statusFilter) &&
           (modeFilter === "all" || rowMode === modeFilter) &&
           (categoryFilter === "all" || rowCategory === categoryFilter) &&
-          (accountFilter === "all" || row.item.accountId === accountFilter) &&
+          (effectiveAccountFilter === "all" || row.item.accountId === effectiveAccountFilter) &&
           (!needle || searchable.toLocaleLowerCase("pt-BR").includes(needle))
         );
       })
@@ -141,7 +170,7 @@ export function DashboardMovements({
     statusFilter,
     modeFilter,
     categoryFilter,
-    accountFilter,
+    effectiveAccountFilter,
   ]);
 
   function perform(
@@ -256,88 +285,160 @@ export function DashboardMovements({
             Lançamentos, ajustes e recorrências do período.
           </p>
         </div>
-        <CalendarDays size={18} className="text-[var(--muted)]" />
+        <div className="flex items-center gap-2">
+          <CalendarDays size={18} className="text-[var(--muted)]" />
+          <button
+            type="button"
+            aria-label={hasActiveFilters ? "Filtros aplicados" : "Abrir filtros"}
+            aria-expanded={filtersOpen}
+            aria-controls="dashboard-movement-filters"
+            title={hasActiveFilters ? "Filtros aplicados" : "Filtrar movimentações"}
+            onClick={() => setFiltersOpen((open) => !open)}
+            className={`relative inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${hasActiveFilters ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]" : "border-[var(--border)] text-[var(--muted)] hover:bg-[var(--soft)]"}`}
+          >
+            <Filter size={17} />
+            {hasActiveFilters && (
+              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--green)] ring-2 ring-[var(--surface)]" />
+            )}
+          </button>
+        </div>
       </div>
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <input
-          aria-label="Pesquisar"
-          placeholder="Buscar descrição ou observação"
-          value={search}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-            setSearch(e.target.value)
-          }
-          className={field}
-        />
-        <select
-          aria-label="Tipo"
-          value={typeFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setTypeFilter(e.target.value)
-          }
-          className={field}
+      {filtersOpen && (
+        <div
+          id="dashboard-movement-filters"
+          className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--soft)]/50 p-3 sm:p-4"
         >
-          <option value="all">Todos os tipos</option>
-          <option value="income">Receitas</option>
-          <option value="expense">Despesas</option>
-          <option value="adjustment">Ajustes de saldo</option>
-        </select>
-        <select
-          aria-label="Status"
-          value={statusFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setStatusFilter(e.target.value)
-          }
-          className={field}
-        >
-          <option value="all">Todos os status</option>
-          <option value="pending">Pendentes</option>
-          <option value="settled">Efetivados / Ajustes</option>
-        </select>
-        <select
-          aria-label="Modo"
-          value={modeFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setModeFilter(e.target.value)
-          }
-          className={field}
-        >
-          <option value="all">Todos os lançamentos</option>
-          <option value="single">Único</option>
-          <option value="installment">Parcelados</option>
-          <option value="recurring">Recorrentes</option>
-          <option value="adjustment">Ajustes</option>
-        </select>
-        <select
-          aria-label="Categoria"
-          value={categoryFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setCategoryFilter(e.target.value)
-          }
-          className={field}
-        >
-          <option value="all">Todas as categorias</option>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Conta"
-          value={accountFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setAccountFilter(e.target.value)
-          }
-          className={field}
-        >
-          <option value="all">Todas as contas</option>
-          {accounts.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name}
-            </option>
-          ))}
-        </select>
-      </div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-semibold">Filtrar movimentações</h3>
+              <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                Combine os critérios para refinar a lista.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {hasActiveFilters && (
+                <span className="rounded-full bg-[var(--green-soft)] px-2 py-1 text-[10px] font-medium text-[var(--green)]">
+                  Filtros ativos
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={clearFilters}
+                disabled={!hasActiveFilters}
+                className="rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-[var(--muted)] transition-colors hover:bg-[var(--soft)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Limpar filtros
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltersOpen(false)}
+                aria-label="Fechar filtros"
+                className="rounded-lg p-1.5 text-[var(--muted)] transition-colors hover:bg-[var(--soft)]"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="grid gap-1.5 text-[11px] font-medium text-[var(--muted)] sm:col-span-2 lg:col-span-3">
+              Buscar por descrição ou observação
+              <input
+                aria-label="Pesquisar"
+                placeholder="Digite para pesquisar..."
+                value={search}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setSearch(e.target.value)
+                }
+                className={field}
+              />
+            </label>
+            <label className="grid gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+              Tipo de movimentação
+              <select
+                aria-label="Tipo"
+                value={typeFilter}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                  setTypeFilter(e.target.value)
+                }
+                className={field}
+              >
+                <option value="all">Todos os tipos</option>
+                <option value="income">Receitas</option>
+                <option value="expense">Despesas</option>
+                <option value="adjustment">Ajustes de saldo</option>
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+              Status
+              <select
+                aria-label="Status"
+                value={statusFilter}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                  setStatusFilter(e.target.value)
+                }
+                className={field}
+              >
+                <option value="all">Todos os status</option>
+                <option value="pending">Pendentes</option>
+                <option value="settled">Efetivados / Ajustes</option>
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+              Frequência
+              <select
+                aria-label="Modo"
+                value={modeFilter}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                  setModeFilter(e.target.value)
+                }
+                className={field}
+              >
+                <option value="all">Todos os lançamentos</option>
+                <option value="single">Único</option>
+                <option value="installment">Parcelados</option>
+                <option value="recurring">Recorrentes</option>
+                <option value="adjustment">Ajustes</option>
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+              Categoria
+              <select
+                aria-label="Categoria"
+                value={categoryFilter}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                  setCategoryFilter(e.target.value)
+                }
+                className={field}
+              >
+                <option value="all">Todas as categorias</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+              Conta
+              <select
+                aria-label="Conta"
+                value={effectiveAccountFilter}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                  setAccountFilter(e.target.value)
+                }
+                className={field}
+              >
+                <option value="all">Todas as contas</option>
+                {filterAccounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}{account.isArchived ? " · Arquivada" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+      )}
       {feedback && (
         <p
           role="status"
@@ -357,9 +458,7 @@ export function DashboardMovements({
               if (row.kind === "transaction") {
                 const item = row.item;
                 if (editingTransaction === item.id) return null;
-                const account =
-                  accounts.find((a) => a.id === item.accountId)?.name ??
-                  "Conta arquivada";
+                const account = accountLabel(accounts, item.accountId);
                 const category =
                   categories.find((c) => c.id === item.categoryId)?.name ??
                   "Categoria removida";
@@ -458,9 +557,7 @@ export function DashboardMovements({
                 const item = row.item;
                 const rule = recurringRules.find((r) => r.id === item.groupId);
                 if (editingRecurring === item.groupId && rule) return null;
-                const account =
-                  accounts.find((a) => a.id === item.accountId)?.name ??
-                  "Conta arquivada";
+                const account = accountLabel(accounts, item.accountId);
                 const category =
                   categories.find((c) => c.id === item.categoryId)?.name ??
                   "Categoria removida";
@@ -547,9 +644,7 @@ export function DashboardMovements({
               }
               const item = row.item;
               if (editingAdjustment === item.id) return null;
-              const account =
-                accounts.find((a) => a.id === item.accountId)?.name ??
-                "Conta arquivada";
+              const account = accountLabel(accounts, item.accountId);
               return (
                 <article
                   key={`adj-${item.id}`}
@@ -729,34 +824,40 @@ export function DashboardMovements({
                   </small>
                 </span>
               </label>
-              <label className="flex cursor-pointer gap-3 rounded-xl border border-[var(--border)] p-3">
-                <input
-                  type="radio"
-                  checked={deleteScope === "future"}
-                  onChange={() => setDeleteScope("future")}
-                />
-                <span>
-                  <b className="block text-sm">Esta e as próximas</b>
-                  <small className="text-[var(--muted)]">
-                    Preserva os itens anteriores.
-                  </small>
-                </span>
-              </label>
-              <label className="flex cursor-pointer gap-3 rounded-xl border border-[var(--border)] p-3">
-                <input
-                  type="radio"
-                  checked={deleteScope === "all"}
-                  onChange={() => setDeleteScope("all")}
-                />
-                <span>
-                  <b className="block text-sm">
-                    Todas as movimentações do grupo
-                  </b>
-                  <small className="text-[var(--muted)]">
-                    Inclui movimentações efetivadas.
-                  </small>
-                </span>
-              </label>
+              {(deleteTarget.mode === "installment" ||
+                (deleteTarget.mode === "recurring" &&
+                  Boolean(deleteTarget.recurrenceRuleId && deleteTarget.recurrenceDateKey))) && (
+                <>
+                  <label className="flex cursor-pointer gap-3 rounded-xl border border-[var(--border)] p-3">
+                    <input
+                      type="radio"
+                      checked={deleteScope === "future"}
+                      onChange={() => setDeleteScope("future")}
+                    />
+                    <span>
+                      <b className="block text-sm">Esta e as próximas</b>
+                      <small className="text-[var(--muted)]">
+                        Preserva os itens anteriores.
+                      </small>
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer gap-3 rounded-xl border border-[var(--border)] p-3">
+                    <input
+                      type="radio"
+                      checked={deleteScope === "all"}
+                      onChange={() => setDeleteScope("all")}
+                    />
+                    <span>
+                      <b className="block text-sm">
+                        Todas as movimentações do grupo
+                      </b>
+                      <small className="text-[var(--muted)]">
+                        Inclui movimentações efetivadas.
+                      </small>
+                    </span>
+                  </label>
+                </>
+              )}
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -973,8 +1074,8 @@ function RecurringRuleEditor({
               required
             >
               {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
+                <option key={a.id} value={a.id} disabled={Boolean(a.isArchived && a.id !== rule.accountId)}>
+                  {a.name}{a.isArchived ? " · Arquivada" : ""}
                 </option>
               ))}
             </select>
@@ -999,7 +1100,7 @@ function RecurringRuleEditor({
             </select>
           </label>
           <label className="grid gap-1 text-xs">
-            Início
+            Início da regra (apenas para “Todas”)
             <input
               type="date"
               name="startDate"
@@ -1066,7 +1167,7 @@ function RecurringRuleEditor({
                 <span>
                   <b className="block text-sm">Somente esta ocorrência</b>
                   <small className="text-[var(--muted)]">
-                    Cria uma exceção sem alterar a regra.
+                    Altera somente esta data, sem modificar as demais ocorrências.
                   </small>
                 </span>
               </label>
@@ -1079,7 +1180,7 @@ function RecurringRuleEditor({
                 <span>
                   <b className="block text-sm">Esta e as próximas</b>
                   <small className="text-[var(--muted)]">
-                    Atualiza a regra e ocorrências a partir desta data.
+                    Encerra a regra atual e inicia uma nova a partir desta data.
                   </small>
                 </span>
               </label>
@@ -1092,7 +1193,7 @@ function RecurringRuleEditor({
                 <span>
                   <b className="block text-sm">Todas as ocorrências</b>
                   <small className="text-[var(--muted)]">
-                    Atualiza a regra e todo o histórico, inclusive efetivados.
+                    Atualiza a regra e todas as ocorrências já registradas.
                   </small>
                 </span>
               </label>
@@ -1196,8 +1297,8 @@ function AdjustmentEditor({
             className={field}
           >
             {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
+              <option key={a.id} value={a.id} disabled={Boolean(a.isArchived && a.id !== adjustment.accountId)}>
+                {a.name}{a.isArchived ? " · Arquivada" : ""}
               </option>
             ))}
           </select>

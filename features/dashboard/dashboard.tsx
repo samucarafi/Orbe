@@ -15,13 +15,13 @@ export async function Dashboard() {
   await connectMongo();
   const userId = session.user.id;
   const [accounts, transactions, rules, adjustments, categoryDocs] = await Promise.all([
-    Account.find({ userId, isArchived: false }).sort({ name: 1 }).lean(),
-    Transaction.find({ userId }).sort({ date: -1 }).limit(1000).lean(),
+    Account.find({ userId }).sort({ isArchived: 1, name: 1 }).lean(),
+    Transaction.find({ userId }).sort({ date: -1 }).lean(),
     RecurringRule.find({ userId, active: true }).lean(),
     BalanceAdjustment.find({ userId }).sort({ effectiveAt: 1 }).lean(),
     Category.find({ userId }).sort({ type: 1, name: 1 }).lean(),
   ]);
-  const accountData: DashboardAccount[] = accounts.map((account) => ({ id: String(account._id), name: account.name, initialBalanceCents: account.initialBalanceCents, createdAt: dateOnly(new Date(account.createdAt)) }));
+  const accountData: DashboardAccount[] = accounts.map((account) => ({ id: String(account._id), name: account.name, initialBalanceCents: account.initialBalanceCents, createdAt: dateOnly(new Date(account.createdAt)), isArchived: Boolean(account.isArchived) }));
   const transactionData: DashboardTransaction[] = transactions.map((transaction) => ({
     id: String(transaction._id), description: transaction.mode === "installment"
       ? transaction.description.replace(/\s+\(\d{1,2}\/\d{1,2}\)$/, "")
@@ -29,6 +29,8 @@ export async function Dashboard() {
     date: dateOnly(new Date(transaction.date)), status: transaction.status === "pending" ? "pending" : "settled", accountId: String(transaction.accountId),
     mode: transaction.mode ?? "single", groupId: transaction.groupId ?? undefined, categoryId: String(transaction.categoryId),
     notes: transaction.notes ?? "", installmentNumber: transaction.installmentNumber, installmentCount: transaction.installmentCount,
+    recurrenceRuleId: transaction.recurrenceRuleId ? String(transaction.recurrenceRuleId) : undefined,
+    recurrenceDateKey: transaction.recurrenceDateKey ?? undefined,
   }));
   const recurringData: DashboardRecurringRule[] = rules.map((rule) => ({
     id: String(rule._id), description: rule.description, type: rule.type, amountCents: rule.amountCents, startDate: rule.startDate,

@@ -21,7 +21,7 @@ export type TransactionOption = {
   name: string;
   type: TransactionType;
 };
-export type AccountOption = { id: string; name: string };
+export type AccountOption = { id: string; name: string; isArchived?: boolean };
 const fieldClass =
   "box-border w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-sm";
 function today() {
@@ -245,8 +245,12 @@ export function TransactionForm({
                 Selecione uma conta
               </option>
               {accounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name}
+                <option
+                  key={account.id}
+                  value={account.id}
+                  disabled={Boolean(account.isArchived && account.id !== transaction?.accountId)}
+                >
+                  {account.name}{account.isArchived ? " · Arquivada" : ""}
                 </option>
               ))}
             </select>

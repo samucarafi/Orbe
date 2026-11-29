@@ -36,7 +36,7 @@ async function AppShellContent({ children }: { children: React.ReactNode }) {
     for (const type of ["income", "expense"] as const) for (const name of DEFAULT_CATEGORIES[type]) {
       await Category.updateOne({ userId, type, name }, { $setOnInsert: { userId: userObjectId, type, name, color: "#64748b", isDefault: true } }, { upsert: true });
     }
-    const [accountDocs, categoryDocs] = await Promise.all([Account.find({ userId, isArchived: false }).sort({ name: 1 }).lean(), Category.find({ userId }).sort({ type: 1, name: 1 }).lean()]);
+    const [accountDocs, categoryDocs] = await Promise.all([Account.find({ userId, isArchived: { $ne: true } }).sort({ name: 1 }).lean(), Category.find({ userId }).sort({ type: 1, name: 1 }).lean()]);
     accounts = accountDocs.map((account) => ({ id: String(account._id), name: account.name }));
     categories = categoryDocs.map((category) => ({ id: String(category._id), name: category.name, type: category.type }));
   }

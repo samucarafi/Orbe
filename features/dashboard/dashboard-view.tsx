@@ -16,6 +16,7 @@ export type DashboardAccount = {
   name: string;
   initialBalanceCents: number;
   createdAt: string;
+  isArchived: boolean;
 };
 export type DashboardTransaction = {
   id: string;
@@ -31,6 +32,8 @@ export type DashboardTransaction = {
   groupId?: string;
   installmentNumber?: number;
   installmentCount?: number;
+  recurrenceRuleId?: string;
+  recurrenceDateKey?: string;
 };
 export type DashboardRecurringRule = {
   id: string;
@@ -165,6 +168,11 @@ export function DashboardView({
   const selectedAdjustments = adjustments.filter((adjustment) =>
     selectedAccountIds.has(adjustment.accountId),
   );
+  const materializedRecurringKeys = new Set(
+    selectedTransactions
+      .filter((transaction) => transaction.recurrenceRuleId && transaction.recurrenceDateKey)
+      .map((transaction) => `${transaction.recurrenceRuleId}:${transaction.recurrenceDateKey}`),
+  );
   const initialBalanceAt = (cutoff: string) =>
     selectedAccounts
       .filter((account) => account.createdAt <= cutoff)
@@ -215,7 +223,9 @@ export function DashboardView({
           .filter(
             (date) =>
               date >= currentMonthStart &&
-              !rule.settledOccurrences.includes(date) && !(rule.skippedOccurrences ?? []).includes(date),
+              !rule.settledOccurrences.includes(date) &&
+              !(rule.skippedOccurrences ?? []).includes(date) &&
+              !materializedRecurringKeys.has(`${rule.id}:${date}`),
           )
           .reduce(
             (net) =>
@@ -243,7 +253,11 @@ export function DashboardView({
     recurringDates(rule, end)
       .filter(
         (date) =>
-          date >= start && !isPast && !rule.settledOccurrences.includes(date) && !(rule.skippedOccurrences ?? []).includes(date),
+          date >= start &&
+          !isPast &&
+          !rule.settledOccurrences.includes(date) &&
+          !(rule.skippedOccurrences ?? []).includes(date) &&
+          !materializedRecurringKeys.has(`${rule.id}:${date}`),
       )
       .map((date) => ({
         id: `virtual-${rule.id}-${date}`,
@@ -292,11 +306,14 @@ export function DashboardView({
     : isPast
       ? "Saldo inicial do mês"
       : "Saldo inicial projetado";
+  const archivedNote = selectedAccounts.some((account) => account.isArchived)
+    ? " · inclui contas arquivadas"
+    : "";
   const balanceHelp = isCurrent
-    ? "Saldo real das contas selecionadas"
+    ? `Saldo real das contas selecionadas${archivedNote}`
     : isPast
-      ? "Saldo registrado antes deste mês"
-      : "Fechamento projetado do mês anterior";
+      ? `Saldo registrado antes deste mês${archivedNote}`
+      : `Fechamento projetado do mês anterior${archivedNote}`;
   const details =
     detail === "income"
       ? allMonth.filter((transaction) => transaction.type === "income")
@@ -337,23 +354,35 @@ export function DashboardView({
               <option value="all">Todas as contas</option>
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.name}
+                  {account.name}{account.isArchived ? " · Arquivada" : ""}
                 </option>
               ))}
             </select>
           </label>
           <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
             <button
+              type="button"
               aria-label="Mês anterior"
               onClick={() => setMonth(addMonth(month, -1))}
               className="rounded-lg p-2 hover:bg-[var(--soft)]"
             >
               <ChevronLeft size={17} />
             </button>
-            <span className="min-w-[145px] text-center text-sm font-medium capitalize">
-              {monthTitle}
-            </span>
+            <label className="relative flex min-w-[150px] items-center justify-center">
+              <span className="sr-only">Selecionar mês e ano</span>
+              <input
+                type="month"
+                aria-label="Selecionar mês e ano"
+                value={selectedKey}
+                onChange={(event) => {
+                  const [year, monthNumber] = event.target.value.split("-").map(Number);
+                  if (year && monthNumber) setMonth(new Date(year, monthNumber - 1, 1));
+                }}
+                className="w-full cursor-pointer rounded-lg border-0 bg-transparent px-2 py-2 text-center text-sm font-medium text-[var(--foreground)] outline-none hover:bg-[var(--soft)] focus-visible:ring-2 focus-visible:ring-[var(--green)]"
+              />
+            </label>
             <button
+              type="button"
               aria-label="Próximo mês"
               onClick={() => setMonth(addMonth(month, 1))}
               className="rounded-lg p-2 hover:bg-[var(--soft)]"
@@ -451,10 +480,10 @@ export function DashboardView({
         >
           <p className="text-xs text-[var(--muted)]">Contas</p>
           <p className="mt-2 text-xl font-semibold">
-            {selectedAccounts.length}
+            {selectedAccounts.filter((account) => !account.isArchived).length}
           </p>
           <p className="mt-1 text-xs text-[var(--muted)]">
-            Ver saldos e contas
+            Contas ativas · ver saldos
           </p>
         </Link>
       </section>
@@ -463,7 +492,8 @@ export function DashboardView({
         virtualRecurring={virtualRecurring}
         adjustments={monthAdjustments}
         recurringRules={selectedRules}
-        accounts={selectedAccounts.map((account) => ({ id: account.id, name: account.name }))}
+        accounts={accounts.map((account) => ({ id: account.id, name: account.name, isArchived: account.isArchived }))}
+        filterAccounts={selectedAccounts.map((account) => ({ id: account.id, name: account.name, isArchived: account.isArchived }))}
         categories={categories}
       />
       {detail && (

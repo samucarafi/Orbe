@@ -42,6 +42,7 @@ export type DashboardRecurringRule = {
   accountId: string;
   categoryId: string;
   settledOccurrences: string[];
+  skippedOccurrences?: string[];
   notes?: string;
 };
 export type DashboardAdjustment = {
@@ -214,7 +215,7 @@ export function DashboardView({
           .filter(
             (date) =>
               date >= currentMonthStart &&
-              !rule.settledOccurrences.includes(date),
+              !rule.settledOccurrences.includes(date) && !(rule.skippedOccurrences ?? []).includes(date),
           )
           .reduce(
             (net) =>
@@ -242,7 +243,7 @@ export function DashboardView({
     recurringDates(rule, end)
       .filter(
         (date) =>
-          date >= start && !isPast && !rule.settledOccurrences.includes(date),
+          date >= start && !isPast && !rule.settledOccurrences.includes(date) && !(rule.skippedOccurrences ?? []).includes(date),
       )
       .map((date) => ({
         id: `virtual-${rule.id}-${date}`,

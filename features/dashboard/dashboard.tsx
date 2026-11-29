@@ -23,7 +23,9 @@ export async function Dashboard() {
   ]);
   const accountData: DashboardAccount[] = accounts.map((account) => ({ id: String(account._id), name: account.name, initialBalanceCents: account.initialBalanceCents, createdAt: dateOnly(new Date(account.createdAt)) }));
   const transactionData: DashboardTransaction[] = transactions.map((transaction) => ({
-    id: String(transaction._id), description: transaction.description, type: transaction.type, amountCents: transaction.amountCents,
+    id: String(transaction._id), description: transaction.mode === "installment"
+      ? transaction.description.replace(/\s+\(\d{1,2}\/\d{1,2}\)$/, "")
+      : transaction.description, type: transaction.type, amountCents: transaction.amountCents,
     date: dateOnly(new Date(transaction.date)), status: transaction.status === "pending" ? "pending" : "settled", accountId: String(transaction.accountId),
     mode: transaction.mode ?? "single", groupId: transaction.groupId ?? undefined, categoryId: String(transaction.categoryId),
     notes: transaction.notes ?? "", installmentNumber: transaction.installmentNumber, installmentCount: transaction.installmentCount,
@@ -31,7 +33,7 @@ export async function Dashboard() {
   const recurringData: DashboardRecurringRule[] = rules.map((rule) => ({
     id: String(rule._id), description: rule.description, type: rule.type, amountCents: rule.amountCents, startDate: rule.startDate,
     interval: rule.interval, accountId: String(rule.accountId), categoryId: String(rule.categoryId),
-    settledOccurrences: rule.settledOccurrences ?? [], notes: rule.notes ?? "",
+    settledOccurrences: rule.settledOccurrences ?? [], skippedOccurrences: rule.skippedOccurrences ?? [], notes: rule.notes ?? "",
   }));
   const categoryData = categoryDocs.map((category) => ({ id: String(category._id), name: category.name, type: category.type }));
   const adjustmentData: DashboardAdjustment[] = adjustments.map((adjustment) => ({

@@ -118,7 +118,7 @@ export async function createTransactionAction(formData: FormData) {
     const amounts = splitAmount(parsed.data.amountCents, count);
     await Transaction.insertMany(amounts.map((amountCents, index) => ({
       ...base,
-      description: `${parsed.data.description} (${index + 1}/${count})`,
+      description: parsed.data.description,
       amountCents,
       date: dateFromDateOnly(addMonths(dateOnly(parsed.data.date), index)),
       status: index === 0 ? effectiveStatus : "pending",
@@ -154,11 +154,58 @@ export async function updateTransactionAction(formData: FormData) {
   await connectMongo();
   await validateRelations(userId, parsed.data.accountId, parsed.data.categoryId, parsed.data.type);
   const effectiveStatus = dateOnly(parsed.data.date) > dateOnly(new Date()) ? "pending" : parsed.data.status;
-  const result = await Transaction.updateOne(
-    { _id: transactionId, userId },
-    { $set: { ...parsed.data, status: effectiveStatus, date: parsed.data.date } },
-  );
-  if (!result.matchedCount) throw new Error("Lançamento não encontrado.");
+  const selected = await Transaction.findOne({ _id: transactionId, userId }).lean();
+  if (!selected) throw new Error("Lançamento não encontrado.");
+
+  if (selected.mode === "installment" && selected.groupId) {
+    const scope = String(formData.get("installmentScope") ?? "single");
+    if (!["single", "future", "all"].includes(scope)) {
+      throw new Error("Selecione como deseja aplicar as alterações.");
+    }
+
+    const groupItems = await Transaction.find({
+      userId,
+      groupId: selected.groupId,
+      mode: "installment",
+    }).sort({ installmentNumber: 1 }).lean();
+
+    const selectedNumber = selected.installmentNumber ?? 1;
+    const targets = groupItems.filter((item) =>
+      scope === "all" ||
+      (scope === "future" && (item.installmentNumber ?? 1) >= selectedNumber) ||
+      (scope === "single" && String(item._id) === transactionId)
+    );
+
+    if (!targets.length) throw new Error("Nenhuma parcela encontrada para atualizar.");
+
+    await Promise.all(targets.map((item) => {
+      const installmentNumber = item.installmentNumber ?? selectedNumber;
+      const monthOffset = installmentNumber - selectedNumber;
+      const targetDate = monthOffset === 0
+        ? dateFromDateOnly(dateOnly(parsed.data.date))
+        : dateFromDateOnly(addMonths(dateOnly(parsed.data.date), monthOffset));
+      const targetStatus = dateOnly(targetDate) > dateOnly(new Date()) ? "pending" : effectiveStatus;
+      return Transaction.updateOne(
+        { _id: item._id, userId, groupId: selected.groupId },
+        { $set: {
+          description: parsed.data.description,
+          type: parsed.data.type,
+          amountCents: parsed.data.amountCents,
+          accountId: parsed.data.accountId,
+          categoryId: parsed.data.categoryId,
+          date: targetDate,
+          status: targetStatus,
+          notes: parsed.data.notes,
+        } },
+      );
+    }));
+  } else {
+    const result = await Transaction.updateOne(
+      { _id: transactionId, userId },
+      { $set: { ...parsed.data, status: effectiveStatus, date: parsed.data.date } },
+    );
+    if (!result.matchedCount) throw new Error("Lançamento não encontrado.");
+  }
   revalidateFinancialPages();
 }
 export async function deleteTransactionAction(formData: FormData) {
@@ -252,6 +299,65 @@ export async function settleRecurringOccurrenceAction(formData: FormData) {
     await RecurringRule.updateOne({ _id: ruleId, userId }, { $pull: { settledOccurrences: occurrenceDate } });
     throw error;
   }
+  revalidateFinancialPages();
+}
+
+export async function deleteRecurringOccurrenceAction(
+  formData: FormData,
+  scope: "single" | "future" | "all",
+) {
+  const userId = await currentUserId();
+  const ruleId = String(formData.get("ruleId") ?? "");
+  const occurrenceDate = String(formData.get("occurrenceDate") ?? "");
+  if (!ruleId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(occurrenceDate)) {
+    throw new Error("Ocorrência recorrente inválida.");
+  }
+  if (!["single", "future", "all"].includes(scope)) {
+    throw new Error("Opção de exclusão inválida.");
+  }
+
+  await connectMongo();
+  const rule = await RecurringRule.findOne({ _id: ruleId, userId }).select("_id").lean();
+  if (!rule) throw new Error("Regra recorrente não encontrada.");
+
+  if (scope === "single") {
+    // Marca a data como cancelada, sem criar uma transação ou reapresentá-la como pendente.
+    await Transaction.deleteMany({
+      userId,
+      recurrenceRuleId: ruleId,
+      recurrenceDateKey: occurrenceDate,
+      mode: "recurring",
+    });
+    await RecurringRule.updateOne(
+      { _id: ruleId, userId },
+      {
+        $addToSet: { skippedOccurrences: occurrenceDate },
+        $pull: { settledOccurrences: occurrenceDate },
+      },
+    );
+  } else {
+    const dateFilter = scope === "future" ? { recurrenceDateKey: { $gte: occurrenceDate } } : {};
+    // Transações efetivadas são removidas junto com a ocorrência selecionada.
+    // Como o saldo é derivado do ledger, a remoção recalcula os saldos automaticamente.
+    await Transaction.deleteMany({
+      userId,
+      recurrenceRuleId: ruleId,
+      mode: "recurring",
+      ...dateFilter,
+    });
+    if (scope === "future") {
+      await RecurringRule.updateOne(
+        { _id: ruleId, userId },
+        { $set: { active: false } },
+      );
+    } else {
+      await RecurringRule.updateOne(
+        { _id: ruleId, userId },
+        { $set: { active: false, settledOccurrences: [], skippedOccurrences: [] } },
+      );
+    }
+  }
+
   revalidateFinancialPages();
 }
 

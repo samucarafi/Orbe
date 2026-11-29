@@ -14,6 +14,7 @@ export interface RecurringRuleDocument extends mongoose.Document {
   interval: RecurrenceInterval;
   active: boolean;
   settledOccurrences: string[];
+  skippedOccurrences: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -30,6 +31,7 @@ const RecurringRuleSchema = new Schema<RecurringRuleDocument>({
   interval: { type: String, enum: ["weekly", "fortnightly", "monthly", "yearly"], default: "monthly", required: true },
   active: { type: Boolean, default: true, index: true },
   settledOccurrences: { type: [String], default: [] },
+  skippedOccurrences: { type: [String], default: [] },
 }, { timestamps: true });
 RecurringRuleSchema.index({ userId: 1, active: 1, startDate: 1 });
 const RecurringRule = (mongoose.models.RecurringRule as Model<RecurringRuleDocument>) || mongoose.model<RecurringRuleDocument>("RecurringRule", RecurringRuleSchema);

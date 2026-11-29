@@ -3,7 +3,8 @@ import { useMemo, useState, useTransition } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  CalendarDays,
+  Filter,
+  FilterX,
   Pencil,
   Trash2,
   X,
@@ -72,6 +73,7 @@ export function DashboardMovements({
   initialCategoryFilter?: string;
 }) {
   const [search, setSearch] = useState(initialSearch);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [modeFilter, setModeFilter] = useState("all");
@@ -97,6 +99,7 @@ export function DashboardMovements({
   >("single");
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState("");
+  const hasActiveFilters = Boolean(search.trim()) || typeFilter !== "all" || statusFilter !== "all" || modeFilter !== "all" || categoryFilter !== "all" || accountFilter !== "all";
 
   const rows = useMemo<Row[]>(() => {
     const all: Row[] = [
@@ -235,19 +238,17 @@ export function DashboardMovements({
       }
     });
   }
-  function deleteAdjustment(id: string) {
-    if (
-      !window.confirm(
-        "Excluir este ajuste? O saldo será recalculado com base no histórico.",
-      )
-    )
-      return;
+  function deleteAdjustment(item: DashboardAdjustment) {
+    const message = item.transferGroupId
+      ? "Excluir esta transferência? Os dois lados serão removidos e os saldos das contas serão recalculados."
+      : "Excluir este ajuste? O saldo será recalculado com base no histórico.";
+    if (!window.confirm(message)) return;
     const data = new FormData();
-    data.set("adjustmentId", id);
+    data.set("adjustmentId", item.id);
     perform(
       deleteBalanceAdjustmentAction,
       data,
-      "Ajuste excluído e saldo recalculado.",
+      item.transferGroupId ? "Transferência removida e saldos recalculados." : "Ajuste excluído e saldo recalculado.",
     );
   }
 
@@ -260,24 +261,29 @@ export function DashboardMovements({
             Lançamentos, ajustes e recorrências do período.
           </p>
         </div>
-        <CalendarDays size={18} className="text-[var(--muted)]" />
+        <button type="button" onClick={() => setFiltersOpen((open) => !open)} aria-label={hasActiveFilters ? "Filtros aplicados; abrir filtros" : "Abrir filtros"} aria-expanded={filtersOpen} className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition ${hasActiveFilters ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]" : "border-[var(--border)] text-[var(--muted)] hover:bg-[var(--soft)]"}`}>
+          {hasActiveFilters ? <FilterX size={17}/> : <Filter size={17}/>}
+          {hasActiveFilters && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)] bg-[var(--green)]"/>}
+        </button>
       </div>
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {filtersOpen && <div className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--soft)] p-3">
+        <div className="mb-3 flex items-center justify-between"><p className="text-xs font-semibold">Filtrar movimentações</p><div className="flex items-center gap-2"><button type="button" onClick={() => { setSearch(""); setTypeFilter("all"); setStatusFilter("all"); setModeFilter("all"); setCategoryFilter("all"); setAccountFilter("all"); setFiltersOpen(false); }} className="text-[10px] font-medium text-[var(--muted)] hover:text-[var(--text)]">Limpar filtros</button><button type="button" onClick={() => setFiltersOpen(false)} aria-label="Fechar filtros" className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--surface)]"><X size={14}/></button></div></div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <input
           aria-label="Pesquisar"
           placeholder="Buscar descrição ou observação"
           value={search}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-            setSearch(e.target.value)
-          }
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") setFiltersOpen(false); }}
           className={field}
         />
         <select
           aria-label="Tipo"
           value={typeFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setTypeFilter(e.target.value)
-          }
+          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+            setTypeFilter(e.target.value);
+            setFiltersOpen(false);
+          }}
           className={field}
         >
           <option value="all">Todos os tipos</option>
@@ -288,9 +294,10 @@ export function DashboardMovements({
         <select
           aria-label="Status"
           value={statusFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setStatusFilter(e.target.value)
-          }
+          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+            setStatusFilter(e.target.value);
+            setFiltersOpen(false);
+          }}
           className={field}
         >
           <option value="all">Todos os status</option>
@@ -300,9 +307,10 @@ export function DashboardMovements({
         <select
           aria-label="Modo"
           value={modeFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setModeFilter(e.target.value)
-          }
+          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+            setModeFilter(e.target.value);
+            setFiltersOpen(false);
+          }}
           className={field}
         >
           <option value="all">Todos os lançamentos</option>
@@ -314,9 +322,10 @@ export function DashboardMovements({
         <select
           aria-label="Categoria"
           value={categoryFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setCategoryFilter(e.target.value)
-          }
+          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+            setCategoryFilter(e.target.value);
+            setFiltersOpen(false);
+          }}
           className={field}
         >
           <option value="all">Todas as categorias</option>
@@ -329,9 +338,10 @@ export function DashboardMovements({
         <select
           aria-label="Conta"
           value={accountFilter}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-            setAccountFilter(e.target.value)
-          }
+          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+            setAccountFilter(e.target.value);
+            setFiltersOpen(false);
+          }}
           className={field}
         >
           <option value="all">Todas as contas</option>
@@ -342,6 +352,7 @@ export function DashboardMovements({
           ))}
         </select>
       </div>
+      </div>}
       {feedback && (
         <p
           role="status"
@@ -563,13 +574,13 @@ export function DashboardMovements({
                     ↔
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">Ajuste de saldo</p>
+                    <p className="text-sm font-medium">{item.transferGroupId ? (item.deltaCents < 0 ? "Transferência enviada" : "Transferência recebida") : "Ajuste de saldo"}</p>
                     <p className="mt-1 break-words text-xs text-[var(--muted)]">
                       {dateLabel(item.date)} · {account} ·{" "}
                       {item.note || "Conciliação de saldo"}
                     </p>
-                    <span className="mt-1 inline-flex rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-600">
-                      Ajuste
+                    <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] ${item.transferGroupId ? "bg-blue-500/10 text-blue-600" : "bg-amber-500/10 text-amber-600"}`}>
+                      {item.transferGroupId ? "Transferência" : "Ajuste"}
                     </span>
                   </div>
                   <div className="shrink-0 text-right">
@@ -580,7 +591,7 @@ export function DashboardMovements({
                       {money(Math.abs(item.deltaCents))}
                     </p>
                     <div className="mt-1 flex justify-end gap-1">
-                      <button
+                      {!item.transferGroupId && <button
                         title="Editar ajuste"
                         disabled={isPending}
                         onClick={() => {
@@ -591,11 +602,11 @@ export function DashboardMovements({
                         className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--soft)]"
                       >
                         <Pencil size={14} />
-                      </button>
+                      </button>}
                       <button
                         title="Excluir ajuste"
                         disabled={isPending}
-                        onClick={() => deleteAdjustment(item.id)}
+                        onClick={() => deleteAdjustment(item)}
                         className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--soft)]"
                       >
                         <Trash2 size={14} />

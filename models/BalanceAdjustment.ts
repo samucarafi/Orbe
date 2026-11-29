@@ -6,6 +6,7 @@ export interface BalanceAdjustmentDocument extends mongoose.Document {
   deltaCents: number;
   effectiveAt: Date;
   note?: string;
+  transferGroupId?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -18,6 +19,7 @@ const BalanceAdjustmentSchema = new Schema<BalanceAdjustmentDocument>(
     deltaCents: { type: Number, required: true },
     effectiveAt: { type: Date, required: true, default: Date.now },
     note: { type: String, trim: true, maxlength: 250 },
+    transferGroupId: { type: String, index: true },
   },
   { timestamps: true },
 );

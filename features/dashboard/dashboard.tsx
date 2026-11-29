@@ -6,6 +6,11 @@ import Transaction from "@/models/Transaction";
 import Category from "@/models/Category";
 import RecurringRule from "@/models/RecurringRule";
 import BalanceAdjustment from "@/models/BalanceAdjustment";
+import PlanningPlan from "@/models/PlanningPlan";
+import InvestmentContribution from "@/models/InvestmentContribution";
+import InvestmentOperation from "@/models/InvestmentOperation";
+import InvestmentAsset from "@/models/InvestmentAsset";
+import InvestmentWallet from "@/models/InvestmentWallet";
 import { DashboardView, type DashboardAccount, type DashboardTransaction, type DashboardRecurringRule, type DashboardAdjustment } from "./dashboard-view";
 
 
@@ -14,12 +19,17 @@ export async function Dashboard() {
   if (!session?.user?.id) redirect("/login");
   await connectMongo();
   const userId = session.user.id;
-  const [accounts, transactions, rules, adjustments, categoryDocs] = await Promise.all([
+  const [accounts, transactions, rules, adjustments, categoryDocs, planDocs, contributions, investmentOperations, investmentAssets, investmentWallet] = await Promise.all([
     Account.find({ userId }).sort({ isArchived: 1, name: 1 }).lean(),
     Transaction.find({ userId }).sort({ date: -1 }).lean(),
     RecurringRule.find({ userId, active: true }).lean(),
     BalanceAdjustment.find({ userId }).sort({ effectiveAt: 1 }).lean(),
     Category.find({ userId }).sort({ type: 1, name: 1 }).lean(),
+    PlanningPlan.find({ userId }).sort({ month: -1 }).limit(24).lean(),
+    InvestmentContribution.find({ userId }).lean(),
+    InvestmentOperation.find({ userId, kind: "withdrawal" }).lean(),
+    InvestmentAsset.find({ userId, active: true }).lean(),
+    InvestmentWallet.findOne({ userId }).lean(),
   ]);
   const accountData: DashboardAccount[] = accounts.map((account) => ({ id: String(account._id), name: account.name, initialBalanceCents: account.initialBalanceCents, createdAt: dateOnly(new Date(account.createdAt)), isArchived: Boolean(account.isArchived) }));
   const transactionData: DashboardTransaction[] = transactions.map((transaction) => ({
@@ -39,8 +49,12 @@ export async function Dashboard() {
   }));
   const categoryData = categoryDocs.map((category) => ({ id: String(category._id), name: category.name, type: category.type }));
   const adjustmentData: DashboardAdjustment[] = adjustments.map((adjustment) => ({
-    id: String(adjustment._id), accountId: String(adjustment.accountId), deltaCents: adjustment.deltaCents, date: dateOnly(new Date(adjustment.effectiveAt)), note: adjustment.note ?? "",
+    id: String(adjustment._id), accountId: String(adjustment.accountId), deltaCents: adjustment.deltaCents, date: dateOnly(new Date(adjustment.effectiveAt)), note: adjustment.note ?? "", transferGroupId: adjustment.transferGroupId ?? undefined,
   }));
-  return <DashboardView accounts={accountData} transactions={transactionData} recurringRules={recurringData} adjustments={adjustmentData} categories={categoryData}/>;
+  const planningData = planDocs.map((plan) => ({ month: plan.month, incomeCents: plan.incomeCents, investmentMode: plan.investmentMode as "amount" | "percent", investmentAmountCents: plan.investmentAmountCents ?? 0, investmentPercentageBps: plan.investmentPercentageBps ?? 0, allocations: plan.allocations.map((item) => ({ categoryId: String(item.categoryId), mode: item.mode as "amount" | "percent", amountCents: item.amountCents, percentageBps: item.percentageBps })) }));
+  const contributionData = contributions.map((item) => ({ id: String(item._id), accountId: String(item.accountId), amountCents: item.amountCents, date: dateOnly(new Date(item.date)), status: item.status as "pending" | "settled" }));
+  const withdrawalData = investmentOperations.filter((item) => item.kind === "withdrawal").map((item) => ({ accountId: String(item.accountId), amountCents: item.amountCents, date: dateOnly(new Date(item.date)) }));
+  const investedCents = investmentAssets.reduce((total, asset) => total + (asset.marketValueCents ?? asset.investedCents), 0);
+  return <DashboardView accounts={accountData} transactions={transactionData} recurringRules={recurringData} adjustments={adjustmentData} categories={categoryData} planningPlans={planningData} investmentContributions={contributionData} investmentWithdrawals={withdrawalData} investmentSummary={{ availableCents: investmentWallet?.availableCents ?? 0, investedCents }}/>;
 }
 function dateOnly(date: Date) { return `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,"0")}-${String(date.getUTCDate()).padStart(2,"0")}`; }

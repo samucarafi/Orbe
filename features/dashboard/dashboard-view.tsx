@@ -7,6 +7,8 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Filter,
+  FilterX,
 } from "lucide-react";
 import { calculateAccountBalance } from "@/lib/finance";
 import type { TransactionOption } from "@/features/transactions/components/transaction-form";
@@ -17,6 +19,7 @@ export type DashboardAccount = {
   name: string;
   initialBalanceCents: number;
   createdAt: string;
+  isArchived?: boolean;
 };
 export type DashboardTransaction = {
   id: string;
@@ -46,12 +49,16 @@ export type DashboardRecurringRule = {
   skippedOccurrences?: string[];
   notes?: string;
 };
+export type DashboardPlanningPlan = { month: string; incomeCents: number; investmentMode: "amount" | "percent"; investmentAmountCents: number; investmentPercentageBps: number; allocations: { categoryId: string; mode: "amount" | "percent"; amountCents: number; percentageBps: number }[] };
+export type DashboardInvestmentContribution = { id: string; accountId: string; amountCents: number; date: string; status: "pending" | "settled" };
+export type DashboardInvestmentWithdrawal = { accountId: string; amountCents: number; date: string };
 export type DashboardAdjustment = {
   id: string;
   accountId: string;
   deltaCents: number;
   date: string;
   note?: string;
+  transferGroupId?: string;
 };
 type PlannedOccurrence = DashboardTransaction & { virtual?: true };
 type DetailType = "income" | "expense" | "receivable" | "payable" | null;
@@ -129,6 +136,10 @@ type DashboardViewProps = {
   recurringRules: DashboardRecurringRule[];
   adjustments: DashboardAdjustment[];
   categories: TransactionOption[];
+  planningPlans: DashboardPlanningPlan[];
+  investmentContributions: DashboardInvestmentContribution[];
+  investmentWithdrawals: DashboardInvestmentWithdrawal[];
+  investmentSummary: { availableCents: number; investedCents: number };
 };
 
 export function DashboardView(props: DashboardViewProps) {
@@ -148,6 +159,10 @@ function DashboardViewContent({
   recurringRules,
   adjustments,
   categories,
+  planningPlans,
+  investmentContributions,
+  investmentWithdrawals,
+  investmentSummary,
   searchQuery,
   categoryQuery,
   initialMonth,
@@ -156,6 +171,7 @@ function DashboardViewContent({
   const [hide, setHide] = useState(false);
   const [detail, setDetail] = useState<DetailType>(null);
   const [accountFilter, setAccountFilter] = useState("all");
+  const [accountFilterOpen, setAccountFilterOpen] = useState(false);
   const now = new Date();
   const nowDate = dateString(
     new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 12)),
@@ -182,6 +198,8 @@ function DashboardViewContent({
   const selectedAdjustments = adjustments.filter((adjustment) =>
     selectedAccountIds.has(adjustment.accountId),
   );
+  const selectedContributions = investmentContributions.filter((item) => selectedAccountIds.has(item.accountId));
+  const selectedWithdrawals = investmentWithdrawals.filter((item) => selectedAccountIds.has(item.accountId));
   const initialBalanceAt = (cutoff: string) =>
     selectedAccounts
       .filter((account) => account.createdAt <= cutoff)
@@ -199,7 +217,8 @@ function DashboardViewContent({
     selectedAdjustments
       .filter((adjustment) => adjustment.date <= nowDate)
       .reduce((sum, adjustment) => sum + adjustment.deltaCents, 0),
-  );
+  ) - selectedContributions.filter((item) => item.status === "settled" && item.date <= nowDate).reduce((sum, item) => sum + item.amountCents, 0)
+    + selectedWithdrawals.filter((item) => item.date <= nowDate).reduce((sum, item) => sum + item.amountCents, 0);
 
   const settledBalanceAt = (cutoff: string) =>
     calculateAccountBalance(
@@ -210,7 +229,8 @@ function DashboardViewContent({
       selectedAdjustments
         .filter((adjustment) => adjustment.date <= cutoff)
         .reduce((sum, adjustment) => sum + adjustment.deltaCents, 0),
-    );
+    ) - selectedContributions.filter((item) => item.status === "settled" && item.date <= cutoff).reduce((sum, item) => sum + item.amountCents, 0)
+      + selectedWithdrawals.filter((item) => item.date <= cutoff).reduce((sum, item) => sum + item.amountCents, 0);
   const projectedBalanceAt = (cutoff: string) => {
     const settledToDate = settledBalanceAt(nowDate);
     const pendingMovements = selectedTransactions
@@ -245,12 +265,14 @@ function DashboardViewContent({
     const futureAdjustments = selectedAdjustments
       .filter((adjustment) => adjustment.date > nowDate && adjustment.date <= cutoff)
       .reduce((sum, adjustment) => sum + adjustment.deltaCents, 0);
+    const pendingInvestmentOutflows = selectedContributions.filter((item) => item.status === "pending" && item.date <= cutoff).reduce((sum, item) => sum + item.amountCents, 0);
     return (
       settledToDate +
       pendingMovements +
       futureSettledMovements +
       recurringMovements +
-      futureAdjustments
+      futureAdjustments -
+      pendingInvestmentOutflows
     );
   };
   const monthTransactions = selectedTransactions.filter(
@@ -329,10 +351,19 @@ function DashboardViewContent({
   const monthAdjustments = selectedAdjustments.filter(
     (adjustment) => adjustment.date >= start && adjustment.date <= end,
   );
-  const monthTitle = month.toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-  });
+  const activePlan = planningPlans.find((plan) => plan.month === selectedKey);
+  const categorySpending = new Map<string, number>();
+  transactions.filter((item) => item.date >= start && item.date <= end && item.type === "expense" && item.status === "settled").forEach((item) => categorySpending.set(item.categoryId, (categorySpending.get(item.categoryId) ?? 0) + item.amountCents));
+  const investmentTargetCents = activePlan ? (activePlan.investmentMode === "amount" ? activePlan.investmentAmountCents : Math.round(activePlan.incomeCents * activePlan.investmentPercentageBps / 10000)) : 0;
+  const monthlyContributionCents = investmentContributions.filter((item) => item.status === "settled" && item.date >= start && item.date <= end).reduce((sum, item) => sum + item.amountCents, 0);
+  const planningRows = (activePlan?.allocations ?? []).map((allocation) => ({
+    categoryId: allocation.categoryId,
+    name: categories.find((category) => category.id === allocation.categoryId)?.name ?? "Categoria",
+    limitCents: allocation.mode === "amount" ? allocation.amountCents : Math.round((activePlan?.incomeCents ?? 0) * allocation.percentageBps / 10000),
+    spentCents: categorySpending.get(allocation.categoryId) ?? 0,
+  })).filter((row) => row.limitCents > 0).sort((a, b) => (b.spentCents / b.limitCents) - (a.spentCents / a.limitCents));
+  const monthTitle = month.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -344,21 +375,16 @@ function DashboardViewContent({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-[var(--muted)]">
-            <span className="sr-only">Selecionar conta</span>
-            <select
-              value={accountFilter}
-              onChange={(event) => setAccountFilter(event.target.value)}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm"
-            >
+          <div className="relative flex items-center gap-2">
+            <button type="button" onClick={() => setAccountFilterOpen((open) => !open)} aria-label={accountFilter !== "all" ? "Filtro de conta aplicado; abrir filtro" : "Filtrar por conta"} aria-expanded={accountFilterOpen} className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition ${accountFilter !== "all" ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--soft)]"}`}>
+              {accountFilter !== "all" ? <FilterX size={17}/> : <Filter size={17}/>}
+              {accountFilter !== "all" && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg)] bg-[var(--green)]"/>}
+            </button>
+            {accountFilterOpen && <select autoFocus aria-label="Selecionar conta" value={accountFilter} onChange={(event) => { setAccountFilter(event.target.value); setAccountFilterOpen(false); }} className="absolute right-0 top-11 z-20 min-w-[190px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm shadow-xl">
               <option value="all">Todas as contas</option>
-              {accounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+            </select>}
+          </div>
           <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
             <button
               aria-label="Mês anterior"
@@ -367,9 +393,10 @@ function DashboardViewContent({
             >
               <ChevronLeft size={17} />
             </button>
-            <span className="min-w-[145px] text-center text-sm font-medium capitalize">
-              {monthTitle}
-            </span>
+            <label className="relative min-w-[145px] text-center">
+              <span className="sr-only">Selecionar mês e ano</span>
+              <input type="month" value={selectedKey} onChange={(event) => { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value)) return; const [year, monthIndex] = event.target.value.split("-").map(Number); setMonth(new Date(year, monthIndex - 1, 1)); }} className="w-full cursor-pointer bg-transparent text-center text-sm font-medium capitalize outline-none"/>
+            </label>
             <button
               aria-label="Próximo mês"
               onClick={() => setMonth(addMonth(month, 1))}
@@ -474,6 +501,13 @@ function DashboardViewContent({
             Ver saldos e contas
           </p>
         </Link>
+      </section>
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(280px,.8fr)]">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Planejamento do mês</h2><p className="mt-1 text-xs text-[var(--muted)]">Acompanhamento das despesas efetivadas por categoria.</p></div><Link href="/planning" className="text-xs font-semibold text-[var(--green)]">Gerenciar planejamento →</Link></div>
+          {activePlan && (planningRows.length > 0 || investmentTargetCents > 0) ? <div className="mt-4 space-y-4">{planningRows.slice(0, 6).map((row) => { const percent = Math.round(row.spentCents / row.limitCents * 100); const tone = percent >= 100 ? "bg-rose-500" : percent >= 85 ? "bg-amber-500" : percent >= 70 ? "bg-yellow-500" : "bg-[var(--green)]"; return <div key={row.categoryId}><div className="mb-1.5 flex items-center justify-between gap-3 text-xs"><span className="font-medium">{row.name}</span><span className="text-[var(--muted)]">{money(row.spentCents)} / {money(row.limitCents)}</span></div><div className="h-2 overflow-hidden rounded-full bg-[var(--soft)]"><div className={`h-full rounded-full ${tone}`} style={{ width: `${Math.min(100, percent)}%` }}/></div><p className={`mt-1 text-[10px] ${percent >= 100 ? "text-rose-500" : percent >= 85 ? "text-amber-600" : percent >= 70 ? "text-yellow-600" : "text-[var(--muted)]"}`}>{percent >= 100 ? `Limite ultrapassado em ${money(row.spentCents - row.limitCents)}` : percent >= 85 ? `${percent}% utilizado · próximo do limite` : percent >= 70 ? `${percent}% utilizado · atenção ao ritmo de gastos` : `${percent}% utilizado · restam ${money(row.limitCents - row.spentCents)}`}</p></div>; })}{investmentTargetCents > 0 ? <div className="border-t border-[var(--border)] pt-3"><div className="mb-1.5 flex items-center justify-between gap-3 text-xs"><span className="font-medium">Reserva para investimentos</span><span className="text-[var(--muted)]">{money(monthlyContributionCents)} / {money(investmentTargetCents)}</span></div><div className="h-2 overflow-hidden rounded-full bg-[var(--soft)]"><div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.min(100, monthlyContributionCents / investmentTargetCents * 100)}%` }}/></div><p className="mt-1 text-[10px] text-[var(--muted)]">{monthlyContributionCents >= investmentTargetCents ? "Reserva mensal atingida" : `Faltam ${money(investmentTargetCents - monthlyContributionCents)} em aportes efetivados`}</p></div> : null}</div> : <div className="py-8 text-center"><p className="text-sm text-[var(--muted)]">Ainda não há planejamento para {monthTitle}.</p><Link href="/planning" className="mt-2 inline-flex text-xs font-semibold text-[var(--green)]">Distribuir minha renda →</Link></div>}
+        </div>
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Investimentos</h2><Link href="/investments" className="text-xs font-semibold text-[var(--green)]">Acessar →</Link></div><p className="mt-1 text-xs text-[var(--muted)]">Dinheiro reservado e patrimônio alocado.</p><div className="mt-5 space-y-4"><div><p className="text-xs text-[var(--muted)]">Aportes efetivados no mês</p><p className="mt-1 text-lg font-semibold">{money(monthlyContributionCents)}</p></div><div><p className="text-xs text-[var(--muted)]">Disponível para alocar</p><p className="mt-1 text-2xl font-semibold">{money(investmentSummary.availableCents)}</p></div><div className="border-t border-[var(--border)] pt-3"><p className="text-xs text-[var(--muted)]">Patrimônio investido</p><p className="mt-1 text-xl font-semibold">{money(investmentSummary.investedCents)}</p></div></div></div>
       </section>
       <DashboardMovements
         key={`${searchQuery}-${categoryQuery}`}

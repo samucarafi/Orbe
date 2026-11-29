@@ -5,6 +5,8 @@ import { connectMongo } from "@/lib/mongodb";
 import Account from "@/models/Account";
 import Transaction from "@/models/Transaction";
 import BalanceAdjustment from "@/models/BalanceAdjustment";
+import InvestmentContribution from "@/models/InvestmentContribution";
+import InvestmentOperation from "@/models/InvestmentOperation";
 import { calculateAccountBalance } from "@/lib/finance";
 import { AppShell } from "@/components/layout/app-shell";
 import { AccountForm } from "@/features/accounts/components/account-form";
@@ -28,10 +30,12 @@ async function AccountsContent() {
 
   await connectMongo();
   const now = new Date();
-  const [accounts, transactions, adjustments] = await Promise.all([
+  const [accounts, transactions, adjustments, contributions, investmentWithdrawals] = await Promise.all([
     Account.find({ userId: session.user.id }).sort({ isArchived: 1, name: 1 }).lean(),
     Transaction.find({ userId: session.user.id, date: { $lte: now } }).lean(),
     BalanceAdjustment.find({ userId: session.user.id, effectiveAt: { $lte: now } }).lean(),
+    InvestmentContribution.find({ userId: session.user.id, status: "settled", date: { $lte: now } }).lean(),
+    InvestmentOperation.find({ userId: session.user.id, kind: "withdrawal", date: { $lte: now } }).lean(),
   ]);
 
   const accountValues = accounts.map((account) => {
@@ -56,7 +60,8 @@ async function AccountsContent() {
         account.initialBalanceCents,
         accountTransactions,
         adjustmentCents,
-      ),
+      ) - contributions.filter((item) => String(item.accountId) === String(account._id)).reduce((sum, item) => sum + item.amountCents, 0)
+        + investmentWithdrawals.filter((item) => String(item.accountId) === String(account._id)).reduce((sum, item) => sum + item.amountCents, 0),
       color: account.color,
       icon: account.icon ?? "",
       isArchived: Boolean(account.isArchived),

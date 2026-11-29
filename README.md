@@ -82,3 +82,29 @@ Gere o secret com `openssl rand -base64 32`.
 O cadastro valida os dados com Zod e salva a senha usando bcrypt. As sessões usam JWT. As rotas de interface são protegidas pelo middleware e a página inicial também verifica a sessão no servidor.
 
 **Antes de produção:** adicionar rate limiting no login e cadastro, verificação de e-mail, fluxo de recuperação de senha, política de privacidade e testes de segurança.
+
+## Planejamento financeiro e investimentos
+
+- `/planning`: planejamento mensal por renda fixa ou variável, com limites de despesas por categoria em reais ou percentuais e reserva planejada para investimentos.
+- `/investments`: carteira de caixa disponível, aportes, ativos, aplicações, resgates, atualização manual de valor de mercado e transferências de volta para contas.
+- `/goals`: rota legada redirecionada para `/planning`; os registros antigos de metas permanecem no banco, sem serem apagados.
+
+### Fluxo de dinheiro dos investimentos
+
+1. Um aporte é cadastrado como pendente e vinculado a uma conta bancária.
+2. Ao efetivar o aporte, o valor é abatido do saldo da conta e creditado na carteira disponível para investir.
+3. Uma aplicação reduz o caixa disponível e aumenta a posição do ativo; não é registrada como despesa de consumo.
+4. Um resgate reduz o valor atual do ativo e devolve o dinheiro ao caixa disponível.
+5. Uma transferência para conta reduz o caixa disponível e aumenta o saldo da conta bancária de destino.
+
+Os valores são armazenados em centavos inteiros. O valor de mercado dos ativos é informado manualmente; não há integração automática com corretoras, custódia ou cotações. A carteira de investimentos é um saldo separado dos saldos bancários.
+
+### Modelos adicionados
+
+- `PlanningPlan`: renda e distribuição por categoria para cada mês.
+- `InvestmentContribution`: aportes pendentes e efetivados, vinculados à conta de origem.
+- `InvestmentWallet`: caixa disponível para alocação, com atualização condicional para impedir saldo negativo em operações concorrentes.
+- `InvestmentAsset`: cadastro do ativo, custo líquido aplicado e valor de mercado informado.
+- `InvestmentOperation`: histórico de aplicações, resgates e transferências para contas.
+
+O Dashboard compara despesas efetivadas com os limites planejados (alertas visuais em 70%, 85% e 100%), exibe o caixa e o patrimônio investido, e o sino do cabeçalho recebe alertas de orçamento a partir de 85%. Relatórios também exibem planejamento atual e patrimônio da carteira.

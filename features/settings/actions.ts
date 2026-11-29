@@ -17,6 +17,7 @@ import InvestmentOperation from "@/models/InvestmentOperation";
 import InvestmentWallet from "@/models/InvestmentWallet";
 import InvestmentRecurringRule from "@/models/InvestmentRecurringRule";
 import PlanningPlan from "@/models/PlanningPlan";
+import NotificationDevice from "@/models/NotificationDevice";
 import { revalidatePath } from "next/cache";
 
 async function currentUser() {
@@ -75,6 +76,7 @@ export async function deleteAccountAction(formData: FormData) {
    await InvestmentOperation.deleteMany(owner, opts);
    await InvestmentWallet.deleteMany(owner, opts);
    await PlanningPlan.deleteMany(owner, opts);
+   await NotificationDevice.deleteMany(owner, opts);
    await User.deleteOne({ _id: userId }, opts);
   });
  } finally { await mongoSession.endSession(); }

@@ -53,7 +53,7 @@ export function AppShellClient({
           {children}
         </main>
       </div>
-      <MobileBottomNav notificationCount={notifications.length} />
+      <MobileBottomNav />
       <QuickLauncher
         accounts={accounts}
         categories={categories}

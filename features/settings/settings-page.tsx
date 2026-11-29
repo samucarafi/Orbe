@@ -81,7 +81,7 @@ export async function SettingsPageContent() {
             <div>
               <h2 className="font-semibold">Notificações</h2>
               <p className="text-xs text-[var(--muted)]">
-                O sino reúne lembretes de lançamentos. Ative também os avisos do navegador neste dispositivo.
+                O sino reúne lembretes de lançamentos. Configure notificações push para navegador e Android na seção abaixo.
               </p>
             </div>
           </div>

@@ -9,6 +9,9 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // Capacitor/Android generates JavaScript assets; do not lint build output.
+    "android/**",
+    "ios/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

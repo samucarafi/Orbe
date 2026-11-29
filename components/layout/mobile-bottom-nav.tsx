@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Wallet, Plus, CreditCard, MoreHorizontal, ChartNoAxesCombined, SlidersHorizontal, FileChartColumn, CircleHelp, Search, Bell, X, Sun, Moon } from "lucide-react";
-import { useTheme } from "@/components/providers/theme-provider";
+import { Home, Wallet, Plus, CreditCard, MoreHorizontal, ChartNoAxesCombined, SlidersHorizontal, FileChartColumn, CircleHelp, X, Settings } from "lucide-react";
+import { LogoutButton } from "@/components/auth/logout-button";
 
 const moreLinks = [
   { href: "/investments", label: "Investimentos", icon: ChartNoAxesCombined },
@@ -17,9 +17,8 @@ function activePath(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function MobileBottomNav({ notificationCount = 0 }: { notificationCount?: number }) {
+export function MobileBottomNav() {
   const pathname = usePathname();
-  const { theme, toggleTheme } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreActive = moreLinks.some((item) => activePath(pathname, item.href)) || pathname.startsWith("/settings") || pathname.startsWith("/plans");
 
@@ -35,9 +34,10 @@ export function MobileBottomNav({ notificationCount = 0 }: { notificationCount?:
         <div className="mb-2 flex items-center justify-between px-1"><h2 className="text-sm font-semibold">Mais opções</h2><button onClick={() => setMoreOpen(false)} aria-label="Fechar" className="rounded-lg p-2 hover:bg-[var(--soft)]"><X size={16}/></button></div>
         <div className="grid grid-cols-2 gap-2">
           {moreLinks.map(({ href, label, icon: Icon }) => <Link key={href} href={href} onClick={() => setMoreOpen(false)} className={`flex min-h-14 items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2.5 text-xs font-medium ${activePath(pathname, href) ? "bg-[var(--green-soft)] text-[var(--green)]" : "hover:bg-[var(--soft)]"}`}><Icon size={17}/>{label}</Link>)}
-          <button onClick={() => dispatch("orbe:open-search")} className="flex min-h-14 items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2.5 text-left text-xs font-medium hover:bg-[var(--soft)]"><Search size={17}/>Buscar no ORBE</button>
-          <button onClick={() => dispatch("orbe:open-notifications")} className="flex min-h-14 items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2.5 text-left text-xs font-medium hover:bg-[var(--soft)]"><Bell size={17}/>Notificações{notificationCount > 0 && <span className="ml-auto rounded-full bg-[var(--green)] px-1.5 py-0.5 text-[9px] text-white">{notificationCount > 9 ? "9+" : notificationCount}</span>}</button>
-          <button onClick={toggleTheme} className="flex min-h-14 items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2.5 text-left text-xs font-medium hover:bg-[var(--soft)]">{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}Tema {theme === "light" ? "escuro" : "claro"}</button>
+          <Link href="/settings" onClick={() => setMoreOpen(false)} className={`flex min-h-14 items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2.5 text-xs font-medium ${activePath(pathname, "/settings") ? "bg-[var(--green-soft)] text-[var(--green)]" : "hover:bg-[var(--soft)]"}`}><Settings size={17}/>Minha conta</Link>
+        </div>
+        <div className="mt-2 border-t border-[var(--border)] pt-2">
+          <LogoutButton />
         </div>
       </section>}
 

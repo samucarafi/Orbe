@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1077850420960",
+    "project_id": "orbe-8016f",
+    "storage_bucket": "orbe-8016f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1077850420960:android:5d30e2881c3a9840814285",
+        "android_client_info": {
+          "package_name": "com.orbe.financeiro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB_y-yHB6Q9Vk8Yrl9fjc27UDDrMI_aHdA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

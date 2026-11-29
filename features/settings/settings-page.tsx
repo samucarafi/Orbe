@@ -5,6 +5,7 @@ import { connectMongo } from "@/lib/mongodb";
 import User from "@/models/User";
 import { updateProfileAction } from "./actions";
 import { Settings, ShieldCheck, Palette, Bell } from "lucide-react";
+import { AccountControls } from "./account-controls";
 
 export async function SettingsPageContent() {
   const session = await auth();
@@ -69,7 +70,7 @@ export async function SettingsPageContent() {
             <div>
               <h2 className="font-semibold">Aparência</h2>
               <p className="text-xs text-[var(--muted)]">
-                Altere entre tema claro e escuro pelo botão no cabeçalho (desktop) ou em Mais (celular).
+                Altere entre tema claro e escuro pelo botão no cabeçalho, disponível também em telas pequenas.
               </p>
             </div>
           </div>
@@ -80,8 +81,7 @@ export async function SettingsPageContent() {
             <div>
               <h2 className="font-semibold">Notificações</h2>
               <p className="text-xs text-[var(--muted)]">
-                O sino do cabeçalho reúne lembretes de lançamentos pendentes e
-                vencimentos próximos. Não enviamos notificações externas.
+                O sino reúne lembretes de lançamentos. Ative também os avisos do navegador neste dispositivo.
               </p>
             </div>
           </div>
@@ -99,11 +99,10 @@ export async function SettingsPageContent() {
             </div>
           </div>
           <p className="mt-3 text-xs leading-5 text-[var(--muted)]">
-            Sua sessão é protegida pelo sistema de autenticação do ORBE. A
-            alteração de senha e a exclusão de conta ainda não estão disponíveis
-            nesta versão.
+            Sua sessão é protegida pelo sistema de autenticação do ORBE. Altere sua senha ou exclua sua conta nas opções abaixo.
           </p>
         </section>
+        <AccountControls />
       </div>
     </AppShell>
   );

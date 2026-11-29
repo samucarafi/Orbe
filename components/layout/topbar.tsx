@@ -63,8 +63,8 @@ export function Topbar({ searchItems = [], notifications = [] }: { searchItems?:
           <span className="lg:font-medium lg:text-[var(--text)]">{current}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-3">
-          <div className="hidden items-center gap-1 lg:flex">
-            <button onClick={() => { setSearchOpen(true); setNoticeOpen(false); }} aria-label="Buscar no ORBE" className="flex h-9 items-center gap-2 rounded-lg border border-[var(--border)] px-2.5 text-xs text-[var(--muted)] hover:bg-[var(--soft)] sm:px-3"><Search size={15} /><span className="hidden sm:inline">Buscar</span><kbd className="hidden rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] md:inline">Ctrl K</kbd></button>
+          <div className="flex items-center gap-0.5 sm:gap-1">
+            <button onClick={() => { setSearchOpen(true); setNoticeOpen(false); }} aria-label="Buscar no ORBE" className="flex h-9 w-9 items-center justify-center gap-2 rounded-lg text-xs text-[var(--muted)] hover:bg-[var(--soft)] sm:w-auto sm:border sm:border-[var(--border)] sm:px-3"><Search size={15} /><span className="hidden sm:inline">Buscar</span><kbd className="hidden rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] lg:inline">Ctrl K</kbd></button>
             <button onClick={toggleTheme} aria-label="Alternar tema" className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--soft)]">{theme === "light" ? <Moon size={18} /> : <Sun size={18} />}</button>
             <div className="relative">
               <button onClick={() => { setNoticeOpen(!noticeOpen); setSearchOpen(false); }} aria-label="Notificações" aria-expanded={noticeOpen} className="relative rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--soft)]"><Bell size={18} />{notifications.length > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--green)] px-1 text-[9px] font-bold text-white">{notifications.length > 9 ? "9+" : notifications.length}</span>}</button>

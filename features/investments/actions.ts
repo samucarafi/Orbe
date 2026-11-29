@@ -10,6 +10,7 @@ import InvestmentAsset, { INVESTMENT_ASSET_TYPES } from "@/models/InvestmentAsse
 import InvestmentContribution from "@/models/InvestmentContribution";
 import InvestmentOperation from "@/models/InvestmentOperation";
 import InvestmentWallet from "@/models/InvestmentWallet";
+import InvestmentRecurringRule from "@/models/InvestmentRecurringRule";
 import { revalidatePath } from "next/cache";
 function cents(value: FormDataEntryValue | null) {
   const raw = String(value ?? "").trim().replace(/\s/g, "");
@@ -48,6 +49,29 @@ export async function createContributionAction(formData: FormData) {
   const account = await Account.findOne({ _id: accountId, userId, isArchived: { $ne: true } }).select("_id").lean();
   if (!account) throw new Error("Selecione uma conta ativa.");
   await InvestmentContribution.create({ userId, accountId, amountCents, date, notes, status: "pending" });
+  refresh();
+}
+export async function createRecurringContributionAction(formData: FormData) {
+  const userId = await owner();
+  const accountId = String(formData.get("accountId") ?? "");
+  const amountCents = cents(formData.get("amount"));
+  const startDate = String(formData.get("date") ?? "");
+  const interval = String(formData.get("interval") ?? "monthly");
+  const notes = String(formData.get("notes") ?? "").trim().slice(0, 250);
+  if (!Types.ObjectId.isValid(accountId) || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !dateValue(startDate) || !["weekly", "fortnightly", "monthly", "yearly"].includes(interval)) throw new Error("Confira a conta, valor, data e frequência do aporte.");
+  await connectMongo();
+  const account = await Account.findOne({ _id: accountId, userId, isArchived: { $ne: true } }).select("_id").lean();
+  if (!account) throw new Error("Selecione uma conta ativa.");
+  await InvestmentRecurringRule.create({ userId, accountId, amountCents, startDate, interval, notes, active: true });
+  refresh();
+}
+export async function stopRecurringContributionAction(formData: FormData) {
+  const userId = await owner();
+  const ruleId = String(formData.get("ruleId") ?? "");
+  if (!Types.ObjectId.isValid(ruleId)) throw new Error("Regra de recorrência inválida.");
+  await connectMongo();
+  const result = await InvestmentRecurringRule.updateOne({ _id: ruleId, userId, active: true }, { $set: { active: false } });
+  if (!result.modifiedCount) throw new Error("Recorrência ativa não encontrada.");
   refresh();
 }
 export async function settleContributionAction(formData: FormData) {

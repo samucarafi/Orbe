@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -28,6 +28,7 @@ export function AppShellClient({
   const [transactionType, setTransactionType] = useState<"income" | "expense">("expense");
   const [transactionMode, setTransactionMode] = useState<"single" | "installment" | "recurring">("single");
   const router = useRouter();
+  useEffect(() => { const open = () => setModal("contribution"); window.addEventListener("orbe:open-contribution", open); return () => window.removeEventListener("orbe:open-contribution", open); }, []);
 
   const openTransaction = useCallback((type: "income" | "expense", mode: "single" | "installment" | "recurring" = "single") => {
     setTransactionType(type);

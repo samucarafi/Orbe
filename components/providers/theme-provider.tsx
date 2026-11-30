@@ -1,71 +1,81 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 
 export type ThemePreference = "light" | "dark" | "system";
-type ResolvedTheme = "light" | "dark";
+type Theme = "light" | "dark";
+
 type ThemeContextValue = {
-  theme: ResolvedTheme;
+  theme: Theme;
   preference: ThemePreference;
-  setPreference: (value: ThemePreference) => void;
+  setPreference: (preference: ThemePreference) => void;
   toggleTheme: () => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = "orbe-theme";
+const THEME_CHANGE_EVENT = "orbe:theme-change";
 
-function getInitialPreference(): ThemePreference {
-  if (typeof window === "undefined") return "system";
-
+function getPreferenceSnapshot(): ThemePreference {
   const stored = window.localStorage.getItem(STORAGE_KEY);
-  return stored === "light" || stored === "dark" || stored === "system"
-    ? stored
-    : "system";
+  return stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
 }
 
-function resolveTheme(preference: ThemePreference): ResolvedTheme {
-  if (preference !== "system") return preference;
-  if (typeof window === "undefined") return "light";
+function getPreferenceServerSnapshot(): ThemePreference {
+  return "system";
+}
 
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
+function getThemeSnapshot(): Theme {
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
+}
+
+function getThemeServerSnapshot(): Theme {
+  // Mantém a primeira renderização idêntica no servidor e no cliente.
+  return "light";
+}
+
+function subscribe(callback: () => void) {
+  window.addEventListener(THEME_CHANGE_EVENT, callback);
+  window.addEventListener("storage", callback);
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  media.addEventListener("change", callback);
+  return () => {
+    window.removeEventListener(THEME_CHANGE_EVENT, callback);
+    window.removeEventListener("storage", callback);
+    media.removeEventListener("change", callback);
+  };
+}
+
+function applyPreference(preference: ThemePreference) {
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = preference === "dark" || (preference === "system" && systemDark);
+  document.documentElement.classList.toggle("dark", dark);
+}
+
+function notifyThemeChange() {
+  window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>(getInitialPreference);
-  const [theme, setTheme] = useState<ResolvedTheme>(() =>
-    resolveTheme(getInitialPreference()),
+  const preference = useSyncExternalStore(
+    subscribe,
+    getPreferenceSnapshot,
+    getPreferenceServerSnapshot,
+  );
+  const theme = useSyncExternalStore(
+    subscribe,
+    getThemeSnapshot,
+    getThemeServerSnapshot,
   );
 
-  // This effect only synchronizes React state with the document; it does not
-  // schedule another React render.
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    document.documentElement.style.colorScheme = theme;
-  }, [theme]);
-
-  // System theme changes arrive asynchronously through the media-query event.
-  useEffect(() => {
-    if (preference !== "system") return;
-
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = (event: MediaQueryListEvent) => {
-      setTheme(event.matches ? "dark" : "light");
-    };
-
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, [preference]);
-
-  const setPreference = useCallback((next: ThemePreference) => {
-    window.localStorage.setItem(STORAGE_KEY, next);
-    setPreferenceState(next);
-    setTheme(resolveTheme(next));
+  const setPreference = useCallback((nextPreference: ThemePreference) => {
+    window.localStorage.setItem(STORAGE_KEY, nextPreference);
+    applyPreference(nextPreference);
+    notifyThemeChange();
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setPreference(theme === "dark" ? "light" : "dark");
+    setPreference(theme === "light" ? "dark" : "light");
   }, [setPreference, theme]);
 
   return (
@@ -77,6 +87,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
 export function useTheme() {
   const context = useContext(ThemeContext);
-  if (!context) throw new Error("useTheme deve ser utilizado dentro de ThemeProvider");
+  if (!context) {
+    throw new Error("useTheme deve ser utilizado dentro de ThemeProvider");
+  }
   return context;
 }

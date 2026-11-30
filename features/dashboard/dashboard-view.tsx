@@ -366,7 +366,7 @@ function DashboardViewContent({
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-[var(--muted)]">Planejamento financeiro</p>
           <h1 className="text-2xl font-semibold">Visão geral</h1>
@@ -375,32 +375,72 @@ function DashboardViewContent({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex items-center gap-2">
-            <button type="button" onClick={() => setAccountFilterOpen((open) => !open)} aria-label={accountFilter !== "all" ? "Filtro de conta aplicado; abrir filtro" : "Filtrar por conta"} aria-expanded={accountFilterOpen} className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition ${accountFilter !== "all" ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--soft)]"}`}>
-              {accountFilter !== "all" ? <FilterX size={17}/> : <Filter size={17}/>}
-              {accountFilter !== "all" && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg)] bg-[var(--green)]"/>}
+          <div className="relative flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={() => setAccountFilterOpen((open) => !open)}
+              aria-label={accountFilter !== "all" ? "Filtro de conta aplicado; abrir filtro" : "Filtrar por conta"}
+              aria-expanded={accountFilterOpen}
+              aria-haspopup="listbox"
+              className={`relative flex h-10 w-10 items-center justify-center rounded-xl border transition ${accountFilter !== "all" ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--soft)]"}`}
+            >
+              {accountFilter !== "all" ? <FilterX size={17} /> : <Filter size={17} />}
+              {accountFilter !== "all" && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg)] bg-[var(--green)]" />}
             </button>
-            {accountFilterOpen && <select autoFocus aria-label="Selecionar conta" value={accountFilter} onChange={(event) => { setAccountFilter(event.target.value); setAccountFilterOpen(false); }} className="absolute right-0 top-11 z-20 min-w-[190px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm shadow-xl">
-              <option value="all">Todas as contas</option>
-              {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-            </select>}
+            {accountFilterOpen && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Fechar filtro de contas"
+                  className="fixed inset-0 z-30 cursor-default"
+                  onClick={() => setAccountFilterOpen(false)}
+                />
+                <div
+                  role="listbox"
+                  aria-label="Selecionar conta"
+                  className="absolute right-0 top-full z-40 mt-2 max-h-64 w-[min(16rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-sm shadow-xl"
+                >
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={accountFilter === "all"}
+                    onClick={() => { setAccountFilter("all"); setAccountFilterOpen(false); }}
+                    className={`flex min-h-11 w-full items-center rounded-lg px-3 text-left hover:bg-[var(--soft)] ${accountFilter === "all" ? "bg-[var(--green-soft)] font-semibold text-[var(--green)]" : ""}`}
+                  >
+                    Todas as contas
+                  </button>
+                  {accounts.map((account) => (
+                    <button
+                      key={account.id}
+                      type="button"
+                      role="option"
+                      aria-selected={accountFilter === account.id}
+                      onClick={() => { setAccountFilter(account.id); setAccountFilterOpen(false); }}
+                      className={`flex min-h-11 w-full items-center rounded-lg px-3 text-left hover:bg-[var(--soft)] ${accountFilter === account.id ? "bg-[var(--green-soft)] font-semibold text-[var(--green)]" : ""}`}
+                    >
+                      <span className="truncate">{account.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
-          <div className="flex min-w-0 w-full items-center justify-between gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 sm:w-auto">
+          <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
             <button
               aria-label="Mês anterior"
               onClick={() => setMonth(addMonth(month, -1))}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--soft)]"
+              className="rounded-lg p-2 hover:bg-[var(--soft)]"
             >
               <ChevronLeft size={17} />
             </button>
-            <label className="relative min-w-0 flex-1 text-center sm:min-w-[145px] sm:flex-none">
+            <label className="relative min-w-[145px] text-center">
               <span className="sr-only">Selecionar mês e ano</span>
-              <input type="month" value={selectedKey} onChange={(event) => { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value)) return; const [year, monthIndex] = event.target.value.split("-").map(Number); setMonth(new Date(year, monthIndex - 1, 1)); }} className="w-full min-w-0 cursor-pointer bg-transparent px-0.5 text-center text-[13px] font-medium capitalize outline-none sm:text-sm"/>
+              <input type="month" value={selectedKey} onChange={(event) => { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value)) return; const [year, monthIndex] = event.target.value.split("-").map(Number); setMonth(new Date(year, monthIndex - 1, 1)); }} className="w-full cursor-pointer bg-transparent text-center text-sm font-medium capitalize outline-none"/>
             </label>
             <button
               aria-label="Próximo mês"
               onClick={() => setMonth(addMonth(month, 1))}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--soft)]"
+              className="rounded-lg p-2 hover:bg-[var(--soft)]"
             >
               <ChevronRight size={17} />
             </button>

@@ -10,6 +10,14 @@ export interface InvestmentAssetDocument extends mongoose.Document {
   marketValueCents?: number;
   investedCents: number;
   active: boolean;
+  quantity?: number;
+  averagePriceCents?: number;
+  fixedIncomeIndex?: "cdi" | "selic" | "ipca" | "prefixado" | "igpm";
+  fixedIncomeRate?: number;
+  maturityDate?: Date;
+  treasurySymbol?: string;
+  lastQuoteAt?: Date;
+  referencePriceCents?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -22,6 +30,14 @@ const AssetSchema = new Schema<InvestmentAssetDocument>({
   marketValueCents: { type: Number, min: 0 },
   investedCents: { type: Number, min: 0, default: 0 },
   active: { type: Boolean, default: true },
+  quantity: { type: Number, min: 0, default: 0 },
+  averagePriceCents: { type: Number, min: 0 },
+  fixedIncomeIndex: { type: String, enum: ["cdi", "selic", "ipca", "prefixado", "igpm"] },
+  fixedIncomeRate: { type: Number, min: 0 },
+  maturityDate: { type: Date },
+  treasurySymbol: { type: String, trim: true, maxlength: 80 },
+  lastQuoteAt: { type: Date },
+  referencePriceCents: { type: Number, min: 0 },
 }, { timestamps: true });
 AssetSchema.index({ userId: 1, active: 1, name: 1 });
 export default (mongoose.models.InvestmentAsset as Model<InvestmentAssetDocument>) || mongoose.model<InvestmentAssetDocument>("InvestmentAsset", AssetSchema);

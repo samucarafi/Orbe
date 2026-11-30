@@ -366,7 +366,7 @@ function DashboardViewContent({
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm text-[var(--muted)]">Planejamento financeiro</p>
           <h1 className="text-2xl font-semibold">Visão geral</h1>
@@ -385,22 +385,22 @@ function DashboardViewContent({
               {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
             </select>}
           </div>
-          <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
+          <div className="flex min-w-0 w-full items-center justify-between gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 sm:w-auto">
             <button
               aria-label="Mês anterior"
               onClick={() => setMonth(addMonth(month, -1))}
-              className="rounded-lg p-2 hover:bg-[var(--soft)]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--soft)]"
             >
               <ChevronLeft size={17} />
             </button>
-            <label className="relative min-w-[145px] text-center">
+            <label className="relative min-w-0 flex-1 text-center sm:min-w-[145px] sm:flex-none">
               <span className="sr-only">Selecionar mês e ano</span>
-              <input type="month" value={selectedKey} onChange={(event) => { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value)) return; const [year, monthIndex] = event.target.value.split("-").map(Number); setMonth(new Date(year, monthIndex - 1, 1)); }} className="w-full cursor-pointer bg-transparent text-center text-sm font-medium capitalize outline-none"/>
+              <input type="month" value={selectedKey} onChange={(event) => { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value)) return; const [year, monthIndex] = event.target.value.split("-").map(Number); setMonth(new Date(year, monthIndex - 1, 1)); }} className="w-full min-w-0 cursor-pointer bg-transparent px-0.5 text-center text-[13px] font-medium capitalize outline-none sm:text-sm"/>
             </label>
             <button
               aria-label="Próximo mês"
               onClick={() => setMonth(addMonth(month, 1))}
-              className="rounded-lg p-2 hover:bg-[var(--soft)]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--soft)]"
             >
               <ChevronRight size={17} />
             </button>

@@ -32,16 +32,10 @@ export default function RootLayout({
             __html: `
         (function () {
           try {
-            var theme = localStorage.getItem("orbe-theme");
-
-            if (theme !== "light" && theme !== "dark") {
-              theme = "light";
-            }
-
-            document.documentElement.classList.toggle(
-              "dark",
-              theme === "dark"
-            );
+            var theme = localStorage.getItem("orbe-theme") || "system";
+            var dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+            document.documentElement.classList.toggle("dark", dark);
+            document.documentElement.style.colorScheme = dark ? "dark" : "light";
           } catch (e) {}
         })();
       `,

@@ -15,3 +15,13 @@ button, a { touch-action: manipulation; }
 @supports (padding: env(safe-area-inset-bottom)) {
   .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom); }
 }
+
+/* Transições de navegação discretas, sem afetar o shell persistente. */
+@keyframes orbe-page-enter {
+  from { opacity: 0; transform: translate3d(0, 7px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.page-enter { animation: orbe-page-enter 260ms cubic-bezier(.2,.7,.25,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

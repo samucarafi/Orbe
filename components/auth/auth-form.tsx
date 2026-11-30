@@ -2,17 +2,16 @@
 
 import { useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
-import { Orbit, LoaderCircle, Sun, Moon, Monitor } from "lucide-react";
-import { useTheme, type ThemePreference } from "@/components/providers/theme-provider";
+import { Orbit, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
-  const { preference, setPreference } = useTheme();
   const isRegister = mode === "register";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -22,6 +21,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     setLoading(true);
     try {
       if (isRegister) {
+        if (password !== confirmPassword) throw new Error("As senhas não coincidem.");
         const response = await fetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -68,16 +68,6 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               : "Entre para acompanhar sua vida financeira."}
           </p>
         </div>
-        <div className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-1.5">
-          <p className="px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[.12em] text-[var(--muted)]">Aparência</p>
-          <div className="grid grid-cols-3 gap-1">
-            {([{ value: "light", label: "Claro", Icon: Sun }, { value: "dark", label: "Escuro", Icon: Moon }, { value: "system", label: "Sistema", Icon: Monitor }] as const).map(({ value, label, Icon }) => (
-              <button key={value} type="button" onClick={() => setPreference(value as ThemePreference)} aria-pressed={preference === value} className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-medium transition-colors ${preference === value ? "bg-[var(--green)] text-white shadow-sm" : "text-[var(--muted)] hover:bg-[var(--soft)]"}`}>
-                <Icon size={14}/>{label}
-              </button>
-            ))}
-          </div>
-        </div>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {isRegister && (
             <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -123,6 +113,21 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                 : "Informe sua senha cadastrada."}
             </span>
           </label>
+          {isRegister && (
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Confirmar senha
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+                minLength={8}
+                maxLength={128}
+                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 font-normal outline-none focus:border-[var(--green)]"
+              />
+            </label>
+          )}
           {error && (
             <p
               role="alert"

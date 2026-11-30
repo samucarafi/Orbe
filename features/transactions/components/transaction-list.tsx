@@ -14,16 +14,18 @@ function dateLabel(date: string) {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(year, month - 1, day).toLocaleDateString("pt-BR");
 }
-export function TransactionList({ items, accounts, categories }: {
+export function TransactionList({ items, accounts, categories, fixedType }: {
   items: Item[];
   accounts: AccountOption[];
   categories: TransactionOption[];
+  fixedType?: TransactionType;
 }) {
-  const [filter, setFilter] = useState<"all" | TransactionType>("all");
+  const [filter, setFilter] = useState<"all" | TransactionType>(fixedType ?? "all");
   const [statusFilter, setStatusFilter] = useState<"all" | "settled" | "pending">("all");
   const [editing, setEditing] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const filtered = items.filter((item) => (filter === "all" || item.type === filter) && (statusFilter === "all" || item.status === statusFilter));
+  const effectiveFilter = fixedType ?? filter;
+  const filtered = items.filter((item) => (effectiveFilter === "all" || item.type === effectiveFilter) && (statusFilter === "all" || item.status === statusFilter));
 
   function handleDelete(id: string) {
     if (!window.confirm("Excluir este lançamento? Essa ação não poderá ser desfeita.")) return;
@@ -34,9 +36,9 @@ export function TransactionList({ items, accounts, categories }: {
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-semibold">Histórico</h2>
-      <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--soft)] p-1">
+      {!fixedType && <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--soft)] p-1">
         {(["all", "income", "expense"] as const).map((value) => <button key={value} onClick={() => setFilter(value)} className={`rounded-lg px-3 py-1.5 text-xs ${filter === value ? "bg-[var(--surface)] shadow-sm" : "text-[var(--muted)]"}`}>{value === "all" ? "Todos" : value === "income" ? "Receitas" : "Despesas"}</button>)}
-      </div>
+      </div>}
     </div>
     <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--soft)] p-1 w-fit">
       {(["all", "settled", "pending"] as const).map((value) => <button key={value} onClick={() => setStatusFilter(value)} className={`rounded-lg px-3 py-1.5 text-xs ${statusFilter === value ? "bg-[var(--surface)] shadow-sm" : "text-[var(--muted)]"}`}>{value === "all" ? "Todos os status" : value === "settled" ? "Efetivados" : "Pendentes"}</button>)}

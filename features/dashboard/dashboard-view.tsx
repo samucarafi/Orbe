@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -13,6 +14,7 @@ import {
 import { calculateAccountBalance } from "@/lib/finance";
 import type { TransactionOption } from "@/types/finance";
 import { DashboardMovements } from "./components/dashboard-movements";
+import { TransactionList } from "@/features/transactions/components/transaction-list";
 
 export type DashboardAccount = {
   id: string;
@@ -50,7 +52,7 @@ export type DashboardRecurringRule = {
   notes?: string;
 };
 export type DashboardPlanningPlan = { month: string; incomeCents: number; investmentMode: "amount" | "percent"; investmentAmountCents: number; investmentPercentageBps: number; allocations: { categoryId: string; mode: "amount" | "percent"; amountCents: number; percentageBps: number }[] };
-export type DashboardInvestmentContribution = { id: string; accountId: string; amountCents: number; date: string; status: "pending" | "settled" };
+export type DashboardInvestmentContribution = { id: string; accountId: string; amountCents: number; date: string; status: "pending" | "settled"; transactionId?: string };
 export type DashboardInvestmentWithdrawal = { accountId: string; amountCents: number; date: string };
 export type DashboardAdjustment = {
   id: string;
@@ -167,6 +169,7 @@ function DashboardViewContent({
   categoryQuery,
   initialMonth,
 }: DashboardViewProps & { searchQuery: string; categoryQuery: string; initialMonth: Date }) {
+  const portalReady = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [month, setMonth] = useState(initialMonth);
   const [hide, setHide] = useState(false);
   const [detail, setDetail] = useState<DetailType>(null);
@@ -217,7 +220,7 @@ function DashboardViewContent({
     selectedAdjustments
       .filter((adjustment) => adjustment.date <= nowDate)
       .reduce((sum, adjustment) => sum + adjustment.deltaCents, 0),
-  ) - selectedContributions.filter((item) => item.status === "settled" && item.date <= nowDate).reduce((sum, item) => sum + item.amountCents, 0)
+  ) - selectedContributions.filter((item) => item.status === "settled" && !item.transactionId && item.date <= nowDate).reduce((sum, item) => sum + item.amountCents, 0)
     + selectedWithdrawals.filter((item) => item.date <= nowDate).reduce((sum, item) => sum + item.amountCents, 0);
 
   const settledBalanceAt = (cutoff: string) =>
@@ -229,7 +232,7 @@ function DashboardViewContent({
       selectedAdjustments
         .filter((adjustment) => adjustment.date <= cutoff)
         .reduce((sum, adjustment) => sum + adjustment.deltaCents, 0),
-    ) - selectedContributions.filter((item) => item.status === "settled" && item.date <= cutoff).reduce((sum, item) => sum + item.amountCents, 0)
+    ) - selectedContributions.filter((item) => item.status === "settled" && !item.transactionId && item.date <= cutoff).reduce((sum, item) => sum + item.amountCents, 0)
       + selectedWithdrawals.filter((item) => item.date <= cutoff).reduce((sum, item) => sum + item.amountCents, 0);
   const projectedBalanceAt = (cutoff: string) => {
     const settledToDate = settledBalanceAt(nowDate);
@@ -299,9 +302,24 @@ function DashboardViewContent({
       })),
   );
 
+  const virtualInvestmentContributions: PlannedOccurrence[] = selectedContributions
+    .filter((item) => item.status === "pending" && item.date >= start && item.date <= end)
+    .map((item) => ({
+      id: `investment-pending-${item.id}`,
+      description: "Aporte para investimentos",
+      type: "expense" as const,
+      amountCents: item.amountCents,
+      date: item.date,
+      status: "pending" as const,
+      accountId: item.accountId,
+      categoryId: "investment-contribution",
+      mode: "single" as const,
+      virtual: true as const,
+    }));
   const allMonth: PlannedOccurrence[] = [
     ...monthTransactions,
     ...virtualRecurring,
+    ...virtualInvestmentContributions,
   ];
   const pendingMonth = allMonth.filter(
     (transaction) => transaction.status === "pending",
@@ -560,63 +578,56 @@ function DashboardViewContent({
         accounts={selectedAccounts.map((account) => ({ id: account.id, name: account.name }))}
         categories={categories}
       />
-      {detail && (
+      {detail && portalReady && createPortal((
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-3 sm:items-center"
+          className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-black/50 px-3 py-[max(1rem,env(safe-area-inset-top))]"
           onClick={() => setDetail(null)}
         >
-          <div
-            className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-xl"
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dashboard-detail-title"
+            className="flex max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-semibold">
-                {detail === "income"
-                  ? "Receitas"
-                  : detail === "expense"
-                    ? "Despesas"
-                    : detail === "receivable"
-                      ? "A receber"
-                      : "A pagar"}{" "}
-                · {monthTitle}
-              </h2>
-              <button
-                onClick={() => setDetail(null)}
-                className="rounded-lg p-2 text-[var(--muted)]"
-              >
-                ×
-              </button>
+            <header className="flex shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:px-5">
+              <div>
+                <h2 id="dashboard-detail-title" className="font-semibold">
+                  {detail === "income" ? "Receitas" : detail === "expense" ? "Despesas" : detail === "receivable" ? "A receber" : "A pagar"} · {monthTitle}
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">{details.length} lançamento(s)</p>
+              </div>
+              <button type="button" onClick={() => setDetail(null)} aria-label="Fechar" className="rounded-lg px-3 py-2 text-lg text-[var(--muted)] hover:bg-[var(--soft)]">×</button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5">
+              {details.length ? <>
+                {details.filter((item) => !item.virtual).length > 0 && <TransactionList
+                  items={details.filter((item) => !item.virtual).map((item) => ({
+                    id: item.id,
+                    description: item.description,
+                    type: item.type,
+                    amountCents: item.amountCents,
+                    accountId: item.accountId,
+                    categoryId: item.categoryId,
+                    date: item.date,
+                    status: item.status,
+                    mode: item.mode,
+                    notes: item.notes,
+                    accountName: accounts.find((account) => account.id === item.accountId)?.name ?? "Conta",
+                    categoryName: categories.find((category) => category.id === item.categoryId)?.name ?? "Categoria",
+                  }))}
+                  accounts={accounts.map((account) => ({ id: account.id, name: account.name }))}
+                  categories={categories}
+                  fixedType={detail === "income" || detail === "receivable" ? "income" : "expense"}
+                />}
+                {details.filter((item) => item.virtual).map((item) => <article key={item.id} className="flex items-center justify-between gap-3 border-b border-[var(--border)] py-3">
+                  <div className="min-w-0"><p className="break-words text-sm font-medium">{item.description}</p><p className="text-xs text-[var(--muted)]">{dateLabel(item.date)} · Recorrência prevista</p></div><span className="shrink-0 text-sm font-semibold">{money(item.amountCents)}</span>
+                </article>)}
+              </> : <p className="py-10 text-center text-sm text-[var(--muted)]">Sem registros neste grupo.</p>}
             </div>
-            {details.length ? (
-              details.map((transaction) => (
-                <div
-                  key={transaction.id}
-                  className="flex justify-between gap-3 border-b border-[var(--border)] py-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium">
-                      {transaction.description}
-                    </p>
-                    <p className="text-xs text-[var(--muted)]">
-                      {dateLabel(transaction.date)} ·{" "}
-                      {transaction.status === "settled"
-                        ? "Efetivado"
-                        : "Pendente"}
-                    </p>
-                  </div>
-                  <span className="text-sm font-semibold">
-                    {money(transaction.amountCents)}
-                  </span>
-                </div>
-              ))
-            ) : (
-              <p className="py-8 text-center text-sm text-[var(--muted)]">
-                Sem registros neste grupo.
-              </p>
-            )}
-          </div>
+          </section>
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 }

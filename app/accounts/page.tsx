@@ -34,7 +34,7 @@ async function AccountsContent() {
     Account.find({ userId: session.user.id }).sort({ isArchived: 1, name: 1 }).lean(),
     Transaction.find({ userId: session.user.id, date: { $lte: now } }).lean(),
     BalanceAdjustment.find({ userId: session.user.id, effectiveAt: { $lte: now } }).lean(),
-    InvestmentContribution.find({ userId: session.user.id, status: "settled", date: { $lte: now } }).lean(),
+    InvestmentContribution.find({ userId: session.user.id, status: "settled", transactionId: { $exists: false }, date: { $lte: now } }).lean(),
     InvestmentOperation.find({ userId: session.user.id, kind: "withdrawal", date: { $lte: now } }).lean(),
   ]);
 

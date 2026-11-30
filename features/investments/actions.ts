@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { auth } from "@/auth";
 import { connectMongo } from "@/lib/mongodb";
 import Account from "@/models/Account";
+import Category from "@/models/Category";
 import Transaction from "@/models/Transaction";
 import BalanceAdjustment from "@/models/BalanceAdjustment";
 import { calculateAccountBalance } from "@/lib/finance";
@@ -88,15 +89,35 @@ export async function settleContributionAction(formData: FormData) {
   const [transactions, adjustments, settledContributions, withdrawals] = await Promise.all([
     Transaction.find({ userId, accountId: contribution.accountId, date: { $lte: now } }).lean(),
     BalanceAdjustment.find({ userId, accountId: contribution.accountId, effectiveAt: { $lte: now } }).lean(),
-    InvestmentContribution.find({ userId, accountId: contribution.accountId, status: "settled", date: { $lte: now } }).lean(),
+    InvestmentContribution.find({ userId, accountId: contribution.accountId, status: "settled", transactionId: { $exists: false }, date: { $lte: now } }).lean(),
     InvestmentOperation.find({ userId, accountId: contribution.accountId, kind: "withdrawal", date: { $lte: now } }).lean(),
   ]);
   const bankBalance = calculateAccountBalance(account.initialBalanceCents, transactions, adjustments.reduce((sum, item) => sum + item.deltaCents, 0)) - settledContributions.reduce((sum, item) => sum + item.amountCents, 0) + withdrawals.reduce((sum, item) => sum + item.amountCents, 0);
   if (bankBalance < contribution.amountCents) throw new Error("Saldo insuficiente na conta de origem para efetivar este aporte.");
   await walletFor(userId);
-  const changed = await InvestmentContribution.updateOne({ _id: contributionId, userId, status: "pending" }, { $set: { status: "settled" } });
+  const expenseCategory = await Category.findOneAndUpdate(
+    { userId, type: "expense", name: "Investimentos" },
+    { $setOnInsert: { userId, type: "expense", name: "Investimentos", color: "#0ea5e9", icon: "trending-up", isDefault: true } },
+    { upsert: true, new: true },
+  );
+  const changed = await InvestmentContribution.updateOne(
+    { _id: contributionId, userId, status: "pending" },
+    { $set: { status: "settled" } },
+  );
   if (!changed.modifiedCount) throw new Error("Este aporte já foi efetivado.");
-  await InvestmentWallet.updateOne({ userId }, { $inc: { availableCents: contribution.amountCents } });
+  try {
+    const movement = await Transaction.create({
+      userId, accountId: contribution.accountId, categoryId: expenseCategory._id,
+      type: "expense", description: "Aporte para investimentos", amountCents: contribution.amountCents,
+      date: contribution.date, status: "settled", mode: "single",
+      notes: [contribution.notes, `ORBE_INVESTMENT_CONTRIBUTION:${contributionId}`].filter(Boolean).join(" · "),
+    });
+    await InvestmentContribution.updateOne({ _id: contributionId, userId }, { $set: { transactionId: movement._id } });
+    await InvestmentWallet.updateOne({ userId }, { $inc: { availableCents: contribution.amountCents } });
+  } catch (error) {
+    await InvestmentContribution.updateOne({ _id: contributionId, userId, status: "settled" }, { $set: { status: "pending" } });
+    throw error;
+  }
   refresh();
 }
 export async function createAssetAction(formData: FormData) {
@@ -171,6 +192,28 @@ export async function withdrawInvestmentCashAction(formData: FormData) {
   catch (error) { await InvestmentWallet.updateOne({ userId }, { $inc: { availableCents: amountCents } }); throw error; }
   refresh();
 }
+export async function recordInvestmentReturnAction(formData: FormData) {
+  const userId = await owner();
+  const assetId = String(formData.get("assetId") ?? "");
+  const kind = String(formData.get("kind") ?? "");
+  const amountCents = cents(formData.get("amount"));
+  const date = dateValue(formData.get("date"));
+  const notes = String(formData.get("notes") ?? "").trim().slice(0, 250);
+  if (!Types.ObjectId.isValid(assetId) || !["dividend", "capital_gain"].includes(kind) || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !date || date.toISOString().slice(0, 10) > todayKey()) throw new Error("Confira o ativo, tipo, valor e data do rendimento.");
+  await connectMongo();
+  const asset = await InvestmentAsset.findOne({ _id: assetId, userId, active: true }).select("_id marketValueCents investedCents").lean();
+  if (!asset) throw new Error("Ativo não encontrado.");
+  if (kind === "dividend") await walletFor(userId).then(() => InvestmentWallet.updateOne({ userId }, { $inc: { availableCents: amountCents } }));
+  else await InvestmentAsset.updateOne({ _id: assetId, userId }, { $inc: { marketValueCents: amountCents } });
+  try { await InvestmentOperation.create({ userId, kind, assetId, amountCents, date, notes }); }
+  catch (error) {
+    if (kind === "dividend") await InvestmentWallet.updateOne({ userId }, { $inc: { availableCents: -amountCents } });
+    else await InvestmentAsset.updateOne({ _id: assetId, userId }, { $inc: { marketValueCents: -amountCents } });
+    throw error;
+  }
+  refresh();
+}
+
 export async function updateAssetValueAction(formData: FormData) {
   const userId = await owner();
   const assetId = String(formData.get("assetId") ?? "");

@@ -203,7 +203,7 @@ export async function adjustAccountBalanceAction(formData: FormData) {
   const [settledMovements, existingAdjustments, contributions, withdrawals] = await Promise.all([
     Transaction.find({ userId, accountId, date: { $lte: now }, $or: [{ status: "settled" }, { status: "realized" }, { status: { $exists: false } }] }).lean(),
     BalanceAdjustment.find({ userId, accountId, effectiveAt: { $lte: now } }).lean(),
-    InvestmentContribution.find({ userId, accountId, status: "settled", date: { $lte: now } }).lean(),
+    InvestmentContribution.find({ userId, accountId, status: "settled", transactionId: { $exists: false }, date: { $lte: now } }).lean(),
     InvestmentOperation.find({ userId, accountId, kind: "withdrawal", date: { $lte: now } }).lean(),
   ]);
   const currentCents = calculateAccountBalance(account.initialBalanceCents, settledMovements, existingAdjustments.reduce((sum, adjustment) => sum + adjustment.deltaCents, 0)) - contributions.reduce((sum, item) => sum + item.amountCents, 0) + withdrawals.reduce((sum, item) => sum + item.amountCents, 0);
@@ -238,7 +238,7 @@ export async function createAccountTransferAction(formData: FormData) {
   const [transactions, adjustments, contributions, withdrawals] = await Promise.all([
     Transaction.find({ userId, accountId: fromAccountId, date: { $lte: now } }).lean(),
     BalanceAdjustment.find({ userId, accountId: fromAccountId, effectiveAt: { $lte: now } }).lean(),
-    InvestmentContribution.find({ userId, accountId: fromAccountId, status: "settled", date: { $lte: now } }).lean(),
+    InvestmentContribution.find({ userId, accountId: fromAccountId, status: "settled", transactionId: { $exists: false }, date: { $lte: now } }).lean(),
     InvestmentOperation.find({ userId, accountId: fromAccountId, kind: "withdrawal", date: { $lte: now } }).lean(),
   ]);
   const availableCents = calculateAccountBalance(

@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model } from "mongoose";
-export type InvestmentOperationKind = "allocation" | "redemption" | "withdrawal";
+export type InvestmentOperationKind = "allocation" | "redemption" | "withdrawal" | "dividend" | "capital_gain";
 export interface InvestmentOperationDocument extends mongoose.Document {
   userId: mongoose.Types.ObjectId;
   kind: InvestmentOperationKind;
@@ -13,7 +13,7 @@ export interface InvestmentOperationDocument extends mongoose.Document {
 }
 const OperationSchema = new Schema<InvestmentOperationDocument>({
   userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-  kind: { type: String, enum: ["allocation", "redemption", "withdrawal"], required: true },
+  kind: { type: String, enum: ["allocation", "redemption", "withdrawal", "dividend", "capital_gain"], required: true },
   amountCents: { type: Number, required: true, min: 1 },
   date: { type: Date, required: true },
   assetId: { type: Schema.Types.ObjectId, ref: "InvestmentAsset" },
